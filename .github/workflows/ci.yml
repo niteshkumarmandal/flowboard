@@ -1,0 +1,32 @@
+name: CI
+
+# When to run: on every push to main and on every pull request.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest # a fresh Linux virtual machine
+    steps:
+      # 1) Download the code onto the runner.
+      - uses: actions/checkout@v4
+
+      # 2) Install pnpm. It reads the version from "packageManager" in package.json.
+      - uses: pnpm/action-setup@v4
+
+      # 3) Install Node and cache pnpm's downloads so later runs are faster.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # 4) Install exactly what pnpm-lock.yaml says. Fails if lockfile is out of date.
+      - run: pnpm install --frozen-lockfile
+
+      # 5) The same checks we run locally.
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
