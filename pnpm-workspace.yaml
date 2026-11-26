@@ -1,0 +1,6 @@
+# Every folder matching these patterns becomes a workspace package.
+packages:
+  - "apps/*"
+  - "packages/*"
+allowBuilds:
+  esbuild: true

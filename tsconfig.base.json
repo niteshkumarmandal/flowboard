@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    // --- Language level ---
+    "target": "ES2022", // output modern JavaScript (Node 20+ understands it)
+    "module": "ESNext", // use import/export (ES modules)
+    "moduleResolution": "Bundler", // lets us write imports without ".js" at the end
+
+    // --- Strictness (the important part) ---
+    "strict": true, // turns on all the main safety checks
+    "noUncheckedIndexedAccess": true, // arr[0] is "T | undefined", forcing you to handle empty arrays
+    "noImplicitOverride": true, // must write "override" when overriding a class method
+    "noFallthroughCasesInSwitch": true, // catches forgotten "break" in switch
+
+    // --- Compatibility ---
+    "esModuleInterop": true, // import default from old CommonJS libraries
+    "isolatedModules": true, // each file must be understandable alone (tools like Vite need this)
+    "resolveJsonModule": true, // allow importing .json files
+    "skipLibCheck": true, // don't type-check other people's .d.ts files (faster)
+    "forceConsistentCasingInFileNames": true, // "App.tsx" vs "app.tsx" bug protection
+
+    // --- Output ---
+    "noEmit": true // we only CHECK types; tsx and Vite do the running/bundling
+  }
+}

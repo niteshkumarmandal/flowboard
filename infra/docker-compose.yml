@@ -1,0 +1,58 @@
+# infra/docker-compose.yml
+services:
+  # ---------- Main database ----------
+  postgres:
+    image: postgres:16-alpine # "alpine" = small image
+    container_name: flowboard-postgres
+    environment:
+      POSTGRES_USER: flowboard
+      POSTGRES_PASSWORD: flowboard # dev only
+      POSTGRES_DB: flowboard
+    ports:
+      - "5432:5432" # "computer-port:container-port"
+    volumes:
+      - pgdata:/var/lib/postgresql/data # keep data between restarts
+    healthcheck: # Docker asks "are you ready?" every 5s
+      test: ["CMD-SHELL", "pg_isready -U flowboard"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ---------- Cache / pub-sub / queue ----------
+  redis:
+    image: redis:7-alpine
+    container_name: flowboard-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ---------- S3-compatible file storage ----------
+  minio:
+    image: pgsty/silo:RELEASE.2026-11-12T00-00-00Z
+    # pin an exact version in Phase 9
+    container_name: flowboard-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: flowboard
+      MINIO_ROOT_PASSWORD: flowboard-secret # dev only, must be 8+ characters
+    ports:
+      - "9000:9000" # the S3 API
+      - "9001:9001" # the web console
+    volumes:
+      - miniodata:/data
+
+  # ---------- Fake email inbox ----------
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: flowboard-mailpit
+    ports:
+      - "1025:1025" # SMTP: our API will "send" email here
+      - "8025:8025" # web UI to read the caught emails
+
+volumes:
+  pgdata:
+  miniodata:
