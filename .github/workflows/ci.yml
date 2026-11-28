@@ -9,6 +9,20 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest # a fresh Linux virtual machine
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: flowboard
+          POSTGRES_PASSWORD: flowboard
+          POSTGRES_DB: flowboard_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U flowboard"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10    
     steps:
       # 1) Download the code onto the runner.
       - uses: actions/checkout@v4

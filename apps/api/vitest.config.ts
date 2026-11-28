@@ -1,14 +1,21 @@
 import { defineConfig } from "vitest/config";
+import { TEST_DATABASE_URL } from "./src/test/constants";
 
 export default defineConfig({
   test: {
     environment: "node",
-    // Thes values replace process.env during tests.
+    globalSetup: ["./src/test/global-setup.ts"],
+    fileParallelism: false, // test files share one database, so run them one by one
     env: {
       NODE_ENV: "test",
       LOG_LEVEL: "silent",
-      DATABASE_URL: "postgres://test:test@localhost:5432/test",
+      DATABASE_URL: TEST_DATABASE_URL,
       REDIS_URL: "redis://localhost:6379",
+      JWT_ACCESS_SECRET: "test-secret-test-secret-test-secret-123456",
+      APP_URL: "http://localhost:5173",
+      SMTP_HOST: "localhost",
+      SMTP_PORT: "1025",
+      MAIL_FROM: "Flowboard <test@flowboard.local>",
     },
   },
 });
