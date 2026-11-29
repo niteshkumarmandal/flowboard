@@ -8,7 +8,8 @@ export type Action =
   | "member:read"
   | "member:invite"
   | "board:read"
-  | "board:write" // create/edit/delete boards, lists and cards
+  | "board:write"
+  | "board:delete" // create/edit/delete boards, lists and cards
   | "comment:write";
 
 // The permission table. Read it like a menu.
@@ -23,6 +24,7 @@ const permissions: Record<Role, ReadonlySet<Action>> = {
     "board:read",
     "board:write",
     "comment:write",
+    "board:delete",
   ]),
 
   // Members can read and collaborate, but cannot manage the workspace or invite.

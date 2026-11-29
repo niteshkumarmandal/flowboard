@@ -21,3 +21,4 @@ export const ApiErrorSchema = z.object({
 export type ApiError = z.infer<typeof ApiErrorSchema>;
 export * from "./auth";
 export * from "./workspaces";
+export * from "./boards";

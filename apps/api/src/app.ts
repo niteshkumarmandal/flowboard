@@ -6,14 +6,22 @@ import { logger } from "./lib/logger";
 import { errorHandler } from "./middleware/error-handler";
 import { notFoundHandler } from "./middleware/not-found";
 import { authRouter } from "./modules/auth/auth.routes";
+import {
+  boardsRouter,
+  labelsRouter,
+  listsRouter,
+  workspaceBoardsRouter,
+} from "./modules/boards/boards.routes";
+import { cardsRouter } from "./modules/cards/cards.routes";
 import { invitesRouter, workspacesRouter } from "./modules/workspaces/workspaces.routes";
+import { docsRouter } from "./routes/docs.routes";
 import { healthRouter } from "./routes/health.routes";
 
 export function createApp() {
   const app = express();
   app.disable("x-powered-by");
 
-  // 1) Request logging + request ID
+  //  Request logging + request ID
   app.use(
     pinoHttp({
       logger,
@@ -25,22 +33,26 @@ export function createApp() {
     }),
   );
 
-  // 2) Parse JSON bodies (with a size cap)
+  //  Body + cookie parsing
   app.use(express.json({ limit: "100kb" }));
-
-  // 3) Parse cookies into req.cookies (needed for the refresh token)
   app.use(cookieParser());
 
-  // 4) Routes
+  //  Routes
   app.use(healthRouter);
+  app.use(docsRouter);
   app.use("/auth", authRouter);
   app.use("/workspaces", workspacesRouter);
+  app.use("/workspaces", workspaceBoardsRouter); // /workspaces/:id/boards
   app.use("/invites", invitesRouter);
+  app.use("/boards", boardsRouter);
+  app.use("/lists", listsRouter);
+  app.use("/cards", cardsRouter);
+  app.use("/labels", labelsRouter);
 
-  // 5) Nothing matched => 404 JSON
+  //  Nothing matched => 404 JSON
   app.use(notFoundHandler);
 
-  // 6) Any thrown error ends up here. MUST be last.
+  //  Errors. MUST be last.
   app.use(errorHandler);
 
   return app;

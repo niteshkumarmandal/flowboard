@@ -1,4 +1,14 @@
-import { index, pgEnum, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 export const workspaceRoleEnum = pgEnum("workspace_role", ["owner", "member", "viewer"]);
 export const oneTimeTokenTypeEnum = pgEnum("one_time_token_type", [
@@ -151,9 +161,142 @@ export const invites = pgTable(
   (t) => [index("invites_workspace_email_idx").on(t.workspaceId, t.email)],
 );
 
-// --------------------------------------------------------
-// Row types, generated from the tables above.
-// $inferSelect = "what a SELECT returns".
-// --------------------------------------------------------
+// -------------------------------------------------------
+// boards
+// -------------------------------------------------------
+export const boards = pgTable(
+  "boards",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    description: text("description"), // nullable: no description is allowed
+    // NULL = active. A timestamp = archived at that moment (read-only).
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    // precision: 3 = milliseconds, so JS Dates round-trip exactly (see note 3 above)
+    createdAt: timestamp("created_at", { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, precision: 3 })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  // Serves "boards of workspace X, newest first, page by page".
+  (t) => [index("boards_workspace_created_idx").on(t.workspaceId, t.createdAt, t.id)],
+);
+
+// ---------------------------------------------------------------
+// lists (the columns of a board)
+// ---------------------------------------------------------------
+export const lists = pgTable(
+  "lists",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    boardId: uuid("board_id")
+      .notNull()
+      .references(() => boards.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    // Fractional-index key that decides the order of lists inside the board.
+    position: text("position").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("lists_board_id_idx").on(t.boardId)],
+);
+
+// ---------------------------------------------------------------
+// cards
+// ---------------------------------------------------------------
+export const cards = pgTable(
+  "cards",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // Denormalised on purpose (see note 1). Always equals lists.board_id of listId.
+    boardId: uuid("board_id")
+      .notNull()
+      .references(() => boards.id, { onDelete: "cascade" }),
+    listId: uuid("list_id")
+      .notNull()
+      .references(() => lists.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    description: text("description"),
+    position: text("position").notNull(), // order inside the list
+    dueAt: timestamp("due_at", { withTimezone: true }),
+    // Optimistic-concurrency counter. Starts at 1, +1 on every content edit.
+    version: integer("version").notNull().default(1),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    index("cards_list_id_idx").on(t.listId), // "cards of this list"
+    index("cards_board_id_idx").on(t.boardId), // "cards of this board" (board detail)
+  ],
+);
+
+// ---------------------------------------------------------------
+// labels (defined per board)
+// ---------------------------------------------------------------
+export const labels = pgTable(
+  "labels",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    boardId: uuid("board_id")
+      .notNull()
+      .references(() => boards.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    color: text("color").notNull(), // "#rrggbb"
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("labels_board_name_uq").on(t.boardId, t.name)],
+);
+
+// ---------------------------------------------------------------
+// card_labels: many-to-many between cards and labels
+// ---------------------------------------------------------------
+export const cardLabels = pgTable(
+  "card_labels",
+  {
+    cardId: uuid("card_id")
+      .notNull()
+      .references(() => cards.id, { onDelete: "cascade" }),
+    labelId: uuid("label_id")
+      .notNull()
+      .references(() => labels.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.cardId, t.labelId] }),
+    index("card_labels_label_id_idx").on(t.labelId),
+  ],
+);
+
+// ---------------------------------------------------------------
+// card_assignees: many-to-many between cards and users
+// ---------------------------------------------------------------
+export const cardAssignees = pgTable(
+  "card_assignees",
+  {
+    cardId: uuid("card_id")
+      .notNull()
+      .references(() => cards.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.cardId, t.userId] }),
+    index("card_assignees_user_id_idx").on(t.userId), // "all cards assigned to me"
+  ],
+);
+
+// Row types for the new tables
 export type User = typeof users.$inferSelect;
 export type Workspace = typeof workspaces.$inferSelect;
+export type Board = typeof boards.$inferSelect;
+export type ListRow = typeof lists.$inferSelect;
+export type CardRow = typeof cards.$inferSelect;
+export type LabelRow = typeof labels.$inferSelect;

@@ -27,4 +27,10 @@ describe("authorization policy", () => {
       expect((err as AppError).status).toBe(403);
     }
   });
+
+  it("only owners can delete boards", () => {
+    expect(can("owner", "board:delete")).toBe(true);
+    expect(can("member", "board:delete")).toBe(false);
+    expect(can("viewer", "board:delete")).toBe(false);
+  });
 });
