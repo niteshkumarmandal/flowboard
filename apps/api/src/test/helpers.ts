@@ -13,7 +13,9 @@ export const CLIENT_HEADER = CLIENT_HEADER_NAME;
 // CASCADE handles foreign keys; RESTART IDENTITY resets counters.
 export async function resetDb(): Promise<void> {
   await db.execute(
-    sql`TRUNCATE TABLE invites, memberships, workspaces, one_time_tokens, refresh_tokens, users RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE TABLE card_assignees, card_labels, cards, labels, lists, boards,
+        invites, memberships, workspaces, one_time_tokens, refresh_tokens, users
+        RESTART IDENTITY CASCADE`,
   );
 }
 
@@ -84,5 +86,49 @@ export async function signupVerifiedUser(
   const user = await signupUser(app, overrides);
   const token = extractToken(lastMailTo(user.body.email).text);
   await request(app).post("/auth/verify-email").send({ token }).expect(204);
+  return user;
+}
+
+// { Authorization: "Bearer <token>" }
+export const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+// Create a workspace as the given user and return its id.
+export async function createWorkspace(
+  app: Express,
+  accessToken: string,
+  name = "Acme Team",
+): Promise<string> {
+  const res = await request(app).post("/workspaces").set(bearer(accessToken)).send({ name });
+  if (res.status !== 201) throw new Error(`createWorkspace failed: ${res.status}`);
+  return res.body.workspace.id as string;
+}
+
+let joinCounter = 0;
+
+// Create a NEW verified user and add them to the workspace with the given role,
+// using the real invite flow. Returns that user (with accessToken and body.email).
+export async function joinWorkspace(
+  app: Express,
+  owner: { accessToken: string },
+  workspaceId: string,
+  role: "member" | "viewer",
+) {
+  joinCounter += 1;
+  const email = `joiner${joinCounter}@example.com`;
+
+  await request(app)
+    .post(`/workspaces/${workspaceId}/invites`)
+    .set(bearer(owner.accessToken))
+    .send({ email, role })
+    .expect(201);
+  const inviteToken = extractToken(lastMailTo(email).text); // read BEFORE signup (which sends another mail)
+
+  const user = await signupVerifiedUser(app, { email });
+  await request(app)
+    .post("/invites/accept")
+    .set(bearer(user.accessToken))
+    .send({ token: inviteToken })
+    .expect(200);
+
   return user;
 }
