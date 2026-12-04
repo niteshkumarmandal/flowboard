@@ -7,3 +7,11 @@ export const queryKeys = {
 
   board: (boardId: string) => ["boards", boardId] as const,
 };
+
+// Keys for MUTATIONS. Used to count writes in flight and to find the pending ones.
+export const mutationKeys = {
+  // Prefix shared by EVERY optimistic mutation on one board.
+  boardOptimistic: (boardId: string) => ["boards", boardId, "optimistic"] as const,
+  moveCard: (boardId: string) => ["boards", boardId, "optimistic", "moveCard"] as const,
+  moveList: (boardId: string) => ["boards", boardId, "optimistic", "moveList"] as const,
+};

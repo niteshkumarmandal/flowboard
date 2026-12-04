@@ -8,6 +8,7 @@ const API_BASE = "/api";
 // The server requires this header on cookie-based endpoints (csrf defence).
 // Must match CLIENT_HEADER_NAME in apps/api/src/config/constants.ts.
 const CLIENT_HEADER = "x-flowboard-client";
+const FAKE_LATENCY_MS = Number(import.meta.env.VITE_FAKE_LATENCY_MS ?? 0);
 
 //--------------------------------------------------------
 // One error type for every failed request
@@ -110,6 +111,9 @@ async function request(path: string, options: RequestOptions): Promise<Response>
     if (options.body !== undefined) headers.set("content-type", "application/json");
     if (options.withClientHeader) headers.set(CLIENT_HEADER, "web");
     if (useAuth && usedToken) headers.set("authorization", `Bearer ${usedToken}`);
+    if (FAKE_LATENCY_MS > 0) {
+      await new Promise((resolve) => setTimeout(resolve, FAKE_LATENCY_MS));
+    }
 
     const res = await fetch(buildUrl(path, options.query), {
       method: options.method ?? "GET",

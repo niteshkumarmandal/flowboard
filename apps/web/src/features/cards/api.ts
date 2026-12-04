@@ -38,4 +38,9 @@ export const cardsApi = {
         schema: CardResponse,
       })
     ).card,
+
+  // Move a card: "put it in list <listId>, right after <prevCardId> (null = at the top)".
+  move: async (cardId: string, input: { listId: string; prevCardId: string | null }) =>
+    (await apiFetch(`/cards/${cardId}/move`, { method: "POST", body: input, schema: CardResponse }))
+      .card,
 };

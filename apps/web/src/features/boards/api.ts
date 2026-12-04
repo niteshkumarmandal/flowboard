@@ -60,4 +60,8 @@ export const boardsApi = {
         schema: LabelResponse,
       })
     ).label,
+
+  moveList: async (listId: string, input: { prevListId: string | null }) =>
+    (await apiFetch(`/lists/${listId}/move`, { method: "POST", body: input, schema: ListResponse }))
+      .list,
 };
