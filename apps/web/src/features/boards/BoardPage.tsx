@@ -5,10 +5,8 @@ import { CardModal } from "@/features/cards/CardModal";
 import { isApiError } from "@/lib/http";
 import { ErrorState } from "@/ui/ErrorState";
 import { Skeleton } from "@/ui/Skeleton";
-import { AddItemForm } from "./AddItemForm";
-import { useBoard, useCreateList } from "./hooks";
-import { ListColumn } from "./ListColumn";
-import { groupCardsByList } from "./selectors";
+import { BoardCanvas } from "./dnd/BoardCanvas";
+import { useBoard } from "./hooks";
 
 export function BoardPage() {
   const { workspaceId = "", boardId = "" } = useParams<{ workspaceId: string; boardId: string }>();
@@ -16,11 +14,8 @@ export function BoardPage() {
   const openCardId = searchParams.get("card"); // URL state: which card is open
 
   const boardQuery = useBoard(boardId);
-  const createList = useCreateList(boardId);
   const data = boardQuery.data;
 
-  // Derived data, recomputed ONLY when the board data changes.
-  const cardsByList = useMemo(() => groupCardsByList(data?.cards ?? []), [data?.cards]);
   const labelsById = useMemo(
     () => new Map<string, LabelSummary>((data?.labels ?? []).map((label) => [label.id, label])),
     [data?.labels],
@@ -79,8 +74,8 @@ export function BoardPage() {
     );
   }
 
-  // ----- 4) data (a board with zero lists is still shown: it has the "Add a list" form) -----
-  const { board, lists, role } = boardQuery.data;
+  // ----- 4) data -----
+  const { board, role } = boardQuery.data;
   const canWrite = role !== "viewer" && !board.archived;
 
   return (
@@ -100,31 +95,12 @@ export function BoardPage() {
         )}
       </div>
 
-      {/* Horizontal scroll area: the columns */}
-      <div className="flex flex-1 items-start gap-4 overflow-x-auto px-6 pb-6">
-        {lists.map((list) => (
-          <ListColumn
-            key={list.id}
-            boardId={boardId}
-            list={list}
-            cards={cardsByList.get(list.id) ?? []}
-            labelsById={labelsById}
-            canWrite={canWrite}
-            onOpenCard={openCardById}
-          />
-        ))}
-
-        {canWrite && (
-          <div className="w-72 shrink-0 rounded-lg bg-slate-100/60 p-2">
-            <AddItemForm
-              label="Add a list"
-              placeholder="List title"
-              maxLength={80}
-              onAdd={(title) => createList.mutateAsync({ title })}
-            />
-          </div>
-        )}
-      </div>
+      <BoardCanvas
+        board={boardQuery.data}
+        canWrite={canWrite}
+        labelsById={labelsById}
+        onOpenCard={openCardById}
+      />
 
       {openCard && (
         <CardModal

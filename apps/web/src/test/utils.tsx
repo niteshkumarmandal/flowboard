@@ -6,6 +6,8 @@ import { vi } from "vitest";
 import { AuthProvider } from "@/features/auth/AuthProvider";
 import { createQueryClient } from "@/lib/queryClient";
 import { ToastProvider } from "@/ui/Toast";
+import type { QueryClient } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 
 export const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -57,4 +59,15 @@ export function renderWithProviders(ui: ReactElement, { route = "/" }: { route?:
       </ToastProvider>
     </QueryClientProvider>,
   );
+}
+
+// A wrapper for renderHook: the providers a hook needs, using ourt query client (so a test can pre-fill and inspect the cache).
+export function createWrapper(client: QueryClient) {
+  return function Wrapper({ children }: { children: ReactNode }) {
+    return (
+      <QueryClientProvider client={client}>
+        <ToastProvider>{children}</ToastProvider>
+      </QueryClientProvider>
+    );
+  };
 }
