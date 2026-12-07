@@ -6,6 +6,7 @@ export const logger = pino({
   // Order (least to most serious): trace < debug < info < warn < error < fatal
   level: env.LOG_LEVEL,
   redact: ["req.headers.authorization", "req.headers.cookie"],
+  base: { instanceof: env.PORT }, // every log line carries the instance (the port) that wrote it.
   ...(env.NODE_ENV === "development" && {
     transport: {
       target: "pino-pretty",

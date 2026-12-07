@@ -7,6 +7,7 @@ import { labels } from "../../db/schema";
 import { AppError, conflict, notFound } from "../../lib/errors";
 import { assertBoardWritable, requireBoardAccess, requireLabelAccess } from "./board.access";
 import { toLabelSummary } from "./board.mappers";
+import { publishBoardEvent } from "../../realtime/events";
 
 export async function createLabel(
   userId: string,
@@ -35,7 +36,9 @@ export async function createLabel(
       .values({ boardId, name: input.name, color: input.color })
       .returning();
     if (!row) throw new Error("Insert returned no row");
-    return toLabelSummary(row);
+    const label = toLabelSummary(row);
+    publishBoardEvent(boardId, { type: "label.created", label });
+    return label;
   } catch (err) {
     // The unique index (board_id, name) fired: that name is taken on this board.
     if (isUniqueViolation(err))
@@ -59,7 +62,9 @@ export async function updateLabel(
   try {
     const [row] = await db.update(labels).set(changes).where(eq(labels.id, labelId)).returning();
     if (!row) throw notFound("Label not found");
-    return toLabelSummary(row);
+    const label = toLabelSummary(row);
+    publishBoardEvent(ctx.board.id, { type: "label.updated", label });
+    return label;
   } catch (err) {
     if (isUniqueViolation(err))
       throw conflict("A label with this name already exists", "LABEL_EXISTS");
@@ -73,4 +78,5 @@ export async function deleteLabel(userId: string, labelId: string): Promise<void
 
   // card_labels rows referencing it vanish via ON DELETE CASCADE.
   await db.delete(labels).where(eq(labels.id, labelId));
+  publishBoardEvent(ctx.board.id, { type: "label.deleted", labelId });
 }

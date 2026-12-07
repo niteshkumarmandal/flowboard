@@ -155,6 +155,7 @@ const endpoints: Endpoint[] = [
   }),
   endpoint("patch", "/labels/{id}", "Labels", "Edit a label", { body: UpdateLabelSchema }),
   endpoint("delete", "/labels/{id}", "Labels", "Delete a label", { status: 204 }),
+  endpoint("post", "/realtime/ticket", "Realtime", "Get a one-time WebSocket ticket"),
 ];
 
 // zod schema -> JSON Schema. "any" for the odd shape that cannot be represented.

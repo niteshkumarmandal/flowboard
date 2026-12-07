@@ -16,6 +16,8 @@ import { cardsRouter } from "./modules/cards/cards.routes";
 import { invitesRouter, workspacesRouter } from "./modules/workspaces/workspaces.routes";
 import { docsRouter } from "./routes/docs.routes";
 import { healthRouter } from "./routes/health.routes";
+import { requestContextMiddleware } from "./middleware/request-context";
+import { realtimeRouter } from "./routes/realtime.routes";
 
 export function createApp() {
   const app = express();
@@ -36,6 +38,9 @@ export function createApp() {
   //  Body + cookie parsing
   app.use(express.json({ limit: "100kb" }));
   app.use(cookieParser());
+  // Opens a per-request "context" (client id, later the user) that services can read
+  // without being passed it: this is how published events know who caused them.
+  app.use(requestContextMiddleware);
 
   //  Routes
   app.use(healthRouter);
@@ -48,6 +53,7 @@ export function createApp() {
   app.use("/lists", listsRouter);
   app.use("/cards", cardsRouter);
   app.use("/labels", labelsRouter);
+  app.use("/realtime", realtimeRouter);
 
   //  Nothing matched => 404 JSON
   app.use(notFoundHandler);

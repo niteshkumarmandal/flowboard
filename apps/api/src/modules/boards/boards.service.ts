@@ -16,6 +16,7 @@ import { decodeCursor, encodeCursor } from "../../lib/pagination";
 import { requireMembership } from "../workspaces/workspaces.service";
 import { requireBoardAccess } from "./board.access";
 import { toBoardSummary, toCardSummary, toLabelSummary, toListSummary } from "./board.mappers";
+import { publishBoardEvent } from "../../realtime/events";
 
 // ---------------------------------------------------------------
 // LIST (paginated, newest first)
@@ -184,7 +185,9 @@ export async function updateBoard(
   const [row] = await db.update(boards).set(changes).where(eq(boards.id, boardId)).returning();
   if (!row) throw notFound("Board not found"); // deleted while we were working
 
-  return toBoardSummary(row);
+  const summary = toBoardSummary(row);
+  publishBoardEvent(boardId, { type: "board.updated", board: summary });
+  return summary;
 }
 
 // ---------------------------------------------------------------
@@ -196,4 +199,5 @@ export async function deleteBoard(userId: string, boardId: string): Promise<void
 
   // ON DELETE CASCADE removes its lists, cards, labels and links automatically.
   await db.delete(boards).where(eq(boards.id, boardId));
+  publishBoardEvent(boardId, { type: "board.deleted" });
 }

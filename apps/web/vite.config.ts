@@ -20,6 +20,7 @@ export default defineConfig({
       "/api": {
         target: "http://localhost:4000",
         changeOrigin: true,
+        ws: true, // also forward WebSocket upgrades (/api/ws -> /ws)
         rewrite: (path) => path.replace(/^\/api/, ""),
       },
     },

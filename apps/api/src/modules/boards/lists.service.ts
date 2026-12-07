@@ -12,6 +12,7 @@ import {
   requireListAccess,
 } from "./board.access";
 import { toListSummary } from "./board.mappers";
+import { publishBoardEvent } from "../../realtime/events";
 
 // Save renumbered siblings (only happens in the rare tie-repair case).
 async function applyResets(tx: DbTransaction, resets: Map<string, string> | null) {
@@ -32,15 +33,14 @@ export async function createList(
   const ctx = await requireBoardAccess(userId, boardId);
   assertBoardWritable(ctx);
 
-  return db.transaction(async (tx) => {
-    await lockBoardRow(tx, boardId); // serialise list writers on this board
+  const { list, renumbered } = await db.transaction(async (tx) => {
+    await lockBoardRow(tx, boardId);
 
     const siblings = await tx
       .select({ id: lists.id, position: lists.position })
       .from(lists)
       .where(eq(lists.boardId, boardId));
 
-    // Quota check (inside the lock, so two requests cannot both squeeze past the limit).
     if (siblings.length >= MAX_LISTS_PER_BOARD) {
       throw new AppError(
         409,
@@ -58,8 +58,13 @@ export async function createList(
       .returning();
     if (!row) throw new Error("Insert returned no row");
 
-    return toListSummary(row);
+    return { list: toListSummary(row), renumbered: resets !== null };
   });
+
+  // The transaction is committed: now tell everyone watching this board.
+  publishBoardEvent(boardId, { type: "list.created", list });
+  if (renumbered) publishBoardEvent(boardId, { type: "board.resync" }); // sibling positions changed too
+  return list;
 }
 
 // ---------------------------------------------------------------
@@ -80,7 +85,9 @@ export async function renameList(
     .returning();
   if (!row) throw new AppError(404, "NOT_FOUND", "List not found");
 
-  return toListSummary(row);
+  const list = toListSummary(row);
+  publishBoardEvent(ctx.board.id, { type: "list.updated", list });
+  return list;
 }
 
 // ---------------------------------------------------------------
@@ -94,7 +101,7 @@ export async function moveList(
   const ctx = await requireListAccess(userId, listId);
   assertBoardWritable(ctx);
 
-  return db.transaction(async (tx) => {
+  const { list, renumbered } = await db.transaction(async (tx) => {
     await lockBoardRow(tx, ctx.board.id);
 
     // The siblings are the OTHER lists of the board. We must exclude the list we are
@@ -111,8 +118,12 @@ export async function moveList(
     const [row] = await tx.update(lists).set({ position }).where(eq(lists.id, listId)).returning();
     if (!row) throw new AppError(404, "NOT_FOUND", "List not found");
 
-    return toListSummary(row);
+    return { list: toListSummary(row), renumbered: resets !== null };
   });
+
+  publishBoardEvent(ctx.board.id, { type: "list.moved", list });
+  if (renumbered) publishBoardEvent(ctx.board.id, { type: "board.resync" });
+  return list;
 }
 
 // ---------------------------------------------------------------
@@ -123,4 +134,5 @@ export async function deleteList(userId: string, listId: string): Promise<void> 
   assertBoardWritable(ctx);
 
   await db.delete(lists).where(eq(lists.id, listId));
+  publishBoardEvent(ctx.board.id, { type: "list.deleted", listId });
 }

@@ -1,7 +1,7 @@
-// apps/api/src/middleware/authenticate.ts
 import type { NextFunction, Request, Response } from "express";
 import { unauthorized } from "../lib/errors";
 import { verifyAccessToken } from "../lib/tokens";
+import { setRequestActor } from "../lib/requestContext";
 
 export async function authenticate(req: Request, _res: Response, next: NextFunction) {
   const header = req.get("authorization");
@@ -19,6 +19,7 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
     throw unauthorized("Invalid or expired access token");
   }
   req.auth = { userId };
+  setRequestActor(userId); // events caused by this request will name this user.
   next();
 }
 

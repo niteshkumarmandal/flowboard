@@ -26,6 +26,7 @@ import {
   requireListAccess,
 } from "../boards/board.access";
 import { toCardSummary } from "../boards/board.mappers";
+import { publishBoardEvent } from "../../realtime/events";
 
 // Save renumbered siblings (rare tie-repair case).
 async function applyResets(tx: DbTransaction, resets: Map<string, string> | null) {
@@ -64,7 +65,7 @@ export async function createCard(
   const ctx = await requireListAccess(userId, listId);
   assertBoardWritable(ctx);
 
-  return db.transaction(async (tx) => {
+  const { card, renumbered } = await db.transaction(async (tx) => {
     // Cards of one list are ordered together, so lock THIS list's row.
     await lockListRow(tx, listId);
 
@@ -103,8 +104,12 @@ export async function createCard(
       .returning();
     if (!row) throw new Error("Insert returned no row");
 
-    return toCardSummary(row, [], []); // a brand-new card has no labels or assignees
+    return { card: toCardSummary(row, [], []), renumbered: resets !== null }; // a brand-new card has no labels or assignees
   });
+
+  publishBoardEvent(ctx.board.id, { type: "card.created", card });
+  if (renumbered) publishBoardEvent(ctx.board.id, { type: "board.resync" });
+  return card;
 }
 
 // ---------------------------------------------------------------
@@ -161,7 +166,9 @@ export async function updateCard(
     );
   }
 
-  return loadCardSummary(db, row);
+  const card = await loadCardSummary(db, row);
+  publishBoardEvent(ctx.board.id, { type: "card.updated", card });
+  return card;
 }
 
 // ---------------------------------------------------------------
@@ -179,8 +186,6 @@ export async function moveCard(
     throw badRequest("A card cannot be placed after itself", "INVALID_PLACEMENT");
   }
 
-  // The target list must exist AND be on the SAME board. A list id from another
-  // workspace gets the same 404 as one that does not exist at all.
   const [targetList] = await db
     .select({ id: lists.id })
     .from(lists)
@@ -188,28 +193,31 @@ export async function moveCard(
     .limit(1);
   if (!targetList) throw notFound("List not found");
 
-  await db.transaction(async (tx) => {
-    await lockListRow(tx, input.listId); // one mover/creator per target list at a time
+  let renumbered = false; // set inside the transaction if sibling positions had to be repaired
 
-    // Siblings = the cards already in the TARGET list, excluding the card being moved.
+  await db.transaction(async (tx) => {
+    await lockListRow(tx, input.listId);
+
     const siblings = await tx
       .select({ id: cards.id, position: cards.position })
       .from(cards)
       .where(and(eq(cards.listId, input.listId), ne(cards.id, cardId)));
 
     const { position, resets } = computePlacement(siblings, input.prevCardId);
+    renumbered = resets !== null;
     await applyResets(tx, resets);
 
-    // NOTE: we do NOT touch "version": moving is not a content edit.
     await tx.update(cards).set({ listId: input.listId, position }).where(eq(cards.id, cardId));
   });
 
-  // Re-read so the response shows the final saved state.
   const [fresh] = await db.select().from(cards).where(eq(cards.id, cardId)).limit(1);
   if (!fresh) throw notFound("Card not found");
-  return loadCardSummary(db, fresh);
-}
 
+  const card = await loadCardSummary(db, fresh);
+  publishBoardEvent(ctx.board.id, { type: "card.moved", card });
+  if (renumbered) publishBoardEvent(ctx.board.id, { type: "board.resync" });
+  return card;
+}
 // ---------------------------------------------------------------
 // DELETE
 // ---------------------------------------------------------------
@@ -217,6 +225,7 @@ export async function deleteCard(userId: string, cardId: string): Promise<void> 
   const ctx = await requireCardAccess(userId, cardId);
   assertBoardWritable(ctx);
   await db.delete(cards).where(eq(cards.id, cardId));
+  publishBoardEvent(ctx.board.id, { type: "card.deleted", cardId });
 }
 
 // ---------------------------------------------------------------
@@ -251,7 +260,9 @@ export async function setCardLabels(
     }
   });
 
-  return loadCardSummary(db, ctx.card);
+  const card = await loadCardSummary(db, ctx.card);
+  publishBoardEvent(ctx.board.id, { type: "card.updated", card });
+  return card;
 }
 
 // ---------------------------------------------------------------
@@ -292,5 +303,7 @@ export async function setCardAssignees(
     }
   });
 
-  return loadCardSummary(db, ctx.card);
+  const card = await loadCardSummary(db, ctx.card);
+  publishBoardEvent(ctx.board.id, { type: "card.updated", card });
+  return card;
 }
