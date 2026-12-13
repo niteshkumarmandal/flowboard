@@ -7,8 +7,8 @@ const { Pool } = pg;
 
 // The pool: up to 10 reusable connection to Postgres.
 export const pool = new Pool({
-  connectionString: env.DATABASE_URL,
-  max: 10,
+    connectionString: env.DATABASE_URL,
+    max: 10,
 });
 
 // "db" is what we call to run queries. Passing {schema} lets drizzle know our tables.

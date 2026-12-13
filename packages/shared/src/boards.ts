@@ -1,8 +1,7 @@
-// packages/shared/src/boards.ts
 import { z } from "zod";
 import { RoleSchema } from "./workspaces";
 
-const Uuid = z.string().uuid();
+const Uuid = z.uuid();
 
 // =======================================================
 // Pagination (reused by any list endpoint that can grow big)
@@ -17,42 +16,42 @@ export type Paginated<T> = { items: T[]; nextCursor: string | null };
 // =======================================================
 
 export const BoardSummarySchema = z.object({
-  id: Uuid,
-  workspaceId: Uuid,
-  title: z.string(),
-  description: z.string().nullable(),
-  archived: z.boolean(),
-  createdAt: z.string(),
+    id: Uuid,
+    workspaceId: Uuid,
+    title: z.string(),
+    description: z.string().nullable(),
+    archived: z.boolean(),
+    createdAt: z.string(),
 });
 
 export const CreateBoardSchema = z.object({
-  title: z.string().trim().min(1, "Title is required").max(80),
-  // nullish() = may be missing OR null. Both mean "no description".
-  description: z.string().trim().max(500).nullish(),
+    title: z.string().trim().min(1, "Title is required").max(80),
+    // nullish() = may be missing OR null. Both mean "no description".
+    description: z.string().trim().max(500).nullish(),
 });
 
 export const UpdateBoardSchema = z
-  .object({
-    title: z.string().trim().min(1).max(80).optional(),
-    // undefined = leave alone, null = clear it
-    description: z.string().trim().max(500).nullable().optional(),
-    archived: z.boolean().optional(),
-  })
-  // At least ONE field must be present, otherwise the request is pointless.
-  .refine((v) => Object.values(v).some((x) => x !== undefined), {
-    message: "Provide at least one field to update",
-  });
+    .object({
+        title: z.string().trim().min(1).max(80).optional(),
+        // undefined = leave alone, null = clear it
+        description: z.string().trim().max(500).nullable().optional(),
+        archived: z.boolean().optional(),
+    })
+    // At least ONE field must be present, otherwise the request is pointless.
+    .refine((v) => Object.values(v).some((x) => x !== undefined), {
+        message: "Provide at least one field to update",
+    });
 
 // Query string for GET /workspaces/:id/boards
 // Query strings are ALWAYS text, so we convert ("coerce") them.
 export const ListBoardsQuerySchema = z.object({
-  limit: z.coerce.number().int().min(1).max(100).default(20), // never allow "give me everything"
-  cursor: z.string().max(300).optional(),
-  // "true" / "false" text becomes a real boolean
-  archived: z
-    .enum(["true", "false"])
-    .default("false")
-    .transform((v) => v === "true"),
+    limit: z.coerce.number().int().min(1).max(100).default(20), // never allow "give me everything"
+    cursor: z.string().max(300).optional(),
+    // "true" / "false" text becomes a real boolean
+    archived: z
+        .enum(["true", "false"])
+        .default("false")
+        .transform((v) => v === "true"),
 });
 
 // =======================================================
@@ -60,14 +59,14 @@ export const ListBoardsQuerySchema = z.object({
 // =======================================================
 
 export const BoardListSummarySchema = z.object({
-  id: Uuid,
-  boardId: Uuid,
-  title: z.string(),
-  position: z.string(), // fractional-index key, e.g. "a0"
+    id: Uuid,
+    boardId: Uuid,
+    title: z.string(),
+    position: z.string(), // fractional-index key, e.g. "a0"
 });
 
 export const CreateListSchema = z.object({
-  title: z.string().trim().min(1, "Title is required").max(80),
+    title: z.string().trim().min(1, "Title is required").max(80),
 });
 export const UpdateListSchema = CreateListSchema; // renaming has the same rules
 
@@ -81,67 +80,67 @@ export const MoveListSchema = z.object({ prevListId: Uuid.nullable() });
 const HexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Color must look like #1a2b3c");
 
 export const LabelSummarySchema = z.object({
-  id: Uuid,
-  boardId: Uuid,
-  name: z.string(),
-  color: z.string(),
+    id: Uuid,
+    boardId: Uuid,
+    name: z.string(),
+    color: z.string(),
 });
 
 export const CreateLabelSchema = z.object({
-  name: z.string().trim().min(1).max(30),
-  color: HexColor,
+    name: z.string().trim().min(1).max(30),
+    color: HexColor,
 });
 
 export const UpdateLabelSchema = z
-  .object({
-    name: z.string().trim().min(1).max(30).optional(),
-    color: HexColor.optional(),
-  })
-  .refine((v) => v.name !== undefined || v.color !== undefined, {
-    message: "Provide at least one field to update",
-  });
+    .object({
+        name: z.string().trim().min(1).max(30).optional(),
+        color: HexColor.optional(),
+    })
+    .refine((v) => v.name !== undefined || v.color !== undefined, {
+        message: "Provide at least one field to update",
+    });
 
 // =======================================================
 // Cards
 // =======================================================
 
 export const CardSummarySchema = z.object({
-  id: Uuid,
-  boardId: Uuid,
-  listId: Uuid,
-  title: z.string(),
-  description: z.string().nullable(),
-  position: z.string(),
-  dueAt: z.string().nullable(),
-  version: z.number().int(), // increases by 1 on every content edit
-  labelIds: z.array(Uuid),
-  assigneeIds: z.array(Uuid),
-  createdAt: z.string(),
-  updatedAt: z.string(),
+    id: Uuid,
+    boardId: Uuid,
+    listId: Uuid,
+    title: z.string(),
+    description: z.string().nullable(),
+    position: z.string(),
+    dueAt: z.string().nullable(),
+    version: z.number().int(), // increases by 1 on every content edit
+    labelIds: z.array(Uuid),
+    assigneeIds: z.array(Uuid),
+    createdAt: z.string(),
+    updatedAt: z.string(),
 });
 
 export const CreateCardSchema = z.object({
-  title: z.string().trim().min(1, "Title is required").max(200),
-  description: z.string().max(10_000).nullish(),
-  dueAt: z.iso.datetime().nullish(), // ISO date text like 2026-12-01T09:00:00Z
+    title: z.string().trim().min(1, "Title is required").max(200),
+    description: z.string().max(10_000).nullish(),
+    dueAt: z.iso.datetime().nullish(), // ISO date text like 2026-12-01T09:00:00Z
 });
 
 export const UpdateCardSchema = z
-  .object({
-    // The version the client last SAW. Required: this is the lost-update guard.
-    version: z.number().int().positive(),
-    title: z.string().trim().min(1).max(200).optional(),
-    description: z.string().max(10_000).nullable().optional(),
-    dueAt: z.string().datetime().nullable().optional(),
-  })
-  .refine((v) => v.title !== undefined || v.description !== undefined || v.dueAt !== undefined, {
-    message: "Provide at least one field to update",
-  });
+    .object({
+        // The version the client last SAW. Required: this is the lost-update guard.
+        version: z.number().int().positive(),
+        title: z.string().trim().min(1).max(200).optional(),
+        description: z.string().max(10_000).nullable().optional(),
+        dueAt: z.iso.datetime().nullable().optional(),
+    })
+    .refine((v) => v.title !== undefined || v.description !== undefined || v.dueAt !== undefined, {
+        message: "Provide at least one field to update",
+    });
 
 // "Put the card into list <listId>, right after <prevCardId> (null = at the top)."
 export const MoveCardSchema = z.object({
-  listId: Uuid,
-  prevCardId: Uuid.nullable(),
+    listId: Uuid,
+    prevCardId: Uuid.nullable(),
 });
 
 // PUT = "replace the whole set". Sending [] clears it.
@@ -153,11 +152,11 @@ export const SetCardAssigneesSchema = z.object({ userIds: z.array(Uuid).max(20) 
 // =======================================================
 
 export const BoardDetailSchema = z.object({
-  board: BoardSummarySchema,
-  lists: z.array(BoardListSummarySchema), // sorted by position
-  cards: z.array(CardSummarySchema), // sorted by position (group by listId in the UI)
-  labels: z.array(LabelSummarySchema),
-  role: RoleSchema, // the CALLER's role, so the UI can hide buttons they cannot use
+    board: BoardSummarySchema,
+    lists: z.array(BoardListSummarySchema), // sorted by position
+    cards: z.array(CardSummarySchema), // sorted by position (group by listId in the UI)
+    labels: z.array(LabelSummarySchema),
+    role: RoleSchema, // the CALLER's role, so the UI can hide buttons they cannot use
 });
 
 // =======================================================

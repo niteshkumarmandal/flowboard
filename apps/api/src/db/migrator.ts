@@ -10,11 +10,11 @@ const { Pool } = pg;
 const migrationsFolder = fileURLToPath(new URL("../../drizzle", import.meta.url));
 
 export async function runMigrations(databaseUrl: string): Promise<void> {
-  // max:1 because migrations run one statement at a time anyway.
-  const pool = new Pool({ connectionString: databaseUrl, max: 1 });
-  try {
-    await migrate(drizzle(pool), { migrationsFolder });
-  } finally {
-    await pool.end();
-  }
+    // max:1 because migrations run one statement at a time anyway.
+    const pool = new Pool({ connectionString: databaseUrl, max: 1 });
+    try {
+        await migrate(drizzle(pool), { migrationsFolder });
+    } finally {
+        await pool.end();
+    }
 }

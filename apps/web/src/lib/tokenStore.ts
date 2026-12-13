@@ -2,11 +2,11 @@
 let accessToken: string | null = null;
 
 export function getAccessToken(): string | null {
-  return accessToken;
+    return accessToken;
 }
 
 export function setAccessToken(token: string | null): void {
-  accessToken = token;
+    accessToken = token;
 }
 
 // ------ "session expired" notifications --------
@@ -14,12 +14,12 @@ const expiryListeners = new Set<() => void>();
 
 // Subscribe. Returns an "unsubscribe" function (handy as a useEffect cleanup).
 export function onSessionExpired(listener: () => void): () => void {
-  expiryListeners.add(listener);
-  return () => {
-    expiryListeners.delete(listener);
-  };
+    expiryListeners.add(listener);
+    return () => {
+        expiryListeners.delete(listener);
+    };
 }
 
 export function notifySessionExpired(): void {
-  for (const listener of expiryListeners) listener();
+    for (const listener of expiryListeners) listener();
 }

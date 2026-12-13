@@ -20,28 +20,28 @@ return seq
 
 // Fire and forget. Call it AFTER the database transaction has committed.
 export function publishBoardEvent(boardId: string, event: BoardEvent): void {
-  // Read the context NOW, synchronously, before anything else can change it .
-  const context = getRequestContext();
+    // Read the context NOW, synchronously, before anything else can change it .
+    const context = getRequestContext();
 
-  const draft: BoardEnvelopeDraft = {
-    boardId,
-    actorId: context?.actorId ?? null,
-    originClientId: context?.clientId ?? null,
-    ts: new Date().toISOString(),
-    event,
-  };
+    const draft: BoardEnvelopeDraft = {
+        boardId,
+        actorId: context?.actorId ?? null,
+        originClientId: context?.clientId ?? null,
+        ts: new Date().toISOString(),
+        event,
+    };
 
-  redis
-    .eval(
-      PUBLISH_SCRIPT,
-      2,
-      seqKey(boardId),
-      eventChannel(boardId),
-      JSON.stringify(draft),
-      SEQ_TTL_SECONDS,
-    )
-    .catch((err: unknown) => {
-      // The save already worked. Never fail the request because of real-time.
-      logger.error({ err, boardId, type: event.type }, "failed to publish board event");
-    });
+    redis
+        .eval(
+            PUBLISH_SCRIPT,
+            2,
+            seqKey(boardId),
+            eventChannel(boardId),
+            JSON.stringify(draft),
+            SEQ_TTL_SECONDS,
+        )
+        .catch((err: unknown) => {
+            // The save already worked. Never fail the request because of real-time.
+            logger.error({ err, boardId, type: event.type }, "failed to publish board event");
+        });
 }

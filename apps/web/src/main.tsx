@@ -12,9 +12,9 @@ const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("Root element #root not found in index.html");
 
 createRoot(rootElement).render(
-  <StrictMode>
-    <Providers client={queryClient}>
-      <AppRouter />
-    </Providers>
-  </StrictMode>,
+    <StrictMode>
+        <Providers client={queryClient}>
+            <AppRouter />
+        </Providers>
+    </StrictMode>,
 );

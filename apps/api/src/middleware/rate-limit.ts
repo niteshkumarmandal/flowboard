@@ -4,19 +4,22 @@ import type { ApiError } from "@flowboard/shared";
 import { env } from "../config/env";
 
 function createLimiter(options: { windowMs: number; limit: number }) {
-  return rateLimit({
-    windowMs: options.windowMs, // the time window
-    limit: options.limit, // max requests per window per client
-    standardHeaders: "draft-7", // send RateLimit-* headers
-    legacyHeaders: false, // skip the old X-RateLimit-* headers
-    skip: () => env.NODE_ENV === "test",
-    handler: (_req: Request, res: Response) => {
-      const body: ApiError = {
-        error: { code: "RATE_LIMITED", message: "Too many requests, please try again later" },
-      };
-      res.status(429).json(body);
-    },
-  });
+    return rateLimit({
+        windowMs: options.windowMs, // the time window
+        limit: options.limit, // max requests per window per client
+        standardHeaders: "draft-7", // send RateLimit-* headers
+        legacyHeaders: false, // skip the old X-RateLimit-* headers
+        skip: () => env.NODE_ENV === "test",
+        handler: (_req: Request, res: Response) => {
+            const body: ApiError = {
+                error: {
+                    code: "RATE_LIMITED",
+                    message: "Too many requests, please try again later",
+                },
+            };
+            res.status(429).json(body);
+        },
+    });
 }
 
 // Login / signup: 20 attempts per 15 minutes per IP.

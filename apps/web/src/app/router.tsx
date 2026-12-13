@@ -11,37 +11,37 @@ import { NotFoundPage } from "./NotFoundPage";
 
 // Loaded on demand (code splitting). "lazy" needs a default export, so we map it.
 const BoardsPage = lazy(() =>
-  import("@/features/boards/BoardsPage").then((m) => ({ default: m.BoardsPage })),
+    import("@/features/boards/BoardsPage").then((m) => ({ default: m.BoardsPage })),
 );
 const BoardPage = lazy(() =>
-  import("@/features/boards/BoardPage").then((m) => ({ default: m.BoardPage })),
+    import("@/features/boards/BoardPage").then((m) => ({ default: m.BoardPage })),
 );
 
 export function AppRouter() {
-  return (
-    <BrowserRouter>
-      <Routes>
-        {/* Only for logged-OUT people */}
-        <Route element={<PublicOnlyRoute />}>
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/signup" element={<SignupPage />} />
-        </Route>
+    return (
+        <BrowserRouter>
+            <Routes>
+                {/* Only for logged-OUT people */}
+                <Route element={<PublicOnlyRoute />}>
+                    <Route path="/login" element={<LoginPage />} />
+                    <Route path="/signup" element={<SignupPage />} />
+                </Route>
 
-        {/* Open to everyone (the link comes from an email) */}
-        <Route path="/verify-email" element={<VerifyEmailPage />} />
+                {/* Open to everyone (the link comes from an email) */}
+                <Route path="/verify-email" element={<VerifyEmailPage />} />
 
-        {/* Only for logged-IN people, inside the app frame */}
-        <Route element={<ProtectedRoute />}>
-          <Route element={<AppLayout />}>
-            <Route index element={<HomePage />} />
-            <Route path="/invites/accept" element={<AcceptInvitePage />} />
-            <Route path="/w/:workspaceId" element={<BoardsPage />} />
-            <Route path="/w/:workspaceId/b/:boardId" element={<BoardPage />} />
-          </Route>
-        </Route>
+                {/* Only for logged-IN people, inside the app frame */}
+                <Route element={<ProtectedRoute />}>
+                    <Route element={<AppLayout />}>
+                        <Route index element={<HomePage />} />
+                        <Route path="/invites/accept" element={<AcceptInvitePage />} />
+                        <Route path="/w/:workspaceId" element={<BoardsPage />} />
+                        <Route path="/w/:workspaceId/b/:boardId" element={<BoardPage />} />
+                    </Route>
+                </Route>
 
-        <Route path="*" element={<NotFoundPage />} />
-      </Routes>
-    </BrowserRouter>
-  );
+                <Route path="*" element={<NotFoundPage />} />
+            </Routes>
+        </BrowserRouter>
+    );
 }

@@ -7,13 +7,13 @@ import { env } from "../config/env";
 // Opaque tokens: random strings that mean nothing by themselves
 // ---------------------------------------------------------
 export function generateOpaqueToken(): string {
-  return randomBytes(32).toString("base64url");
+    return randomBytes(32).toString("base64url");
 }
 
 // One-way fingerprint of a token. We store THIS in the database, never the token.
 // Lookup flow: user sends token -> we hash it -> we search the DB for that hash.
 export function hashToken(token: string): string {
-  return createHash("sha256").update(token).digest("hex");
+    return createHash("sha256").update(token).digest("hex");
 }
 
 //---------------------------------------------
@@ -28,26 +28,26 @@ const ISSUER = "flowboard";
 const AUDIENCE = "flowboard-api";
 
 export async function signAccessToken(userId: string): Promise<string> {
-  return new SignJWT({})
-    .setProtectedHeader({ alg: "HS256" })
-    .setSubject(userId)
-    .setIssuer(ISSUER)
-    .setAudience(AUDIENCE)
-    .setIssuedAt()
-    .setExpirationTime(`${ACCESS_TOKEN_TTL_SECONDS}s`)
-    .sign(accessKey);
+    return new SignJWT({})
+        .setProtectedHeader({ alg: "HS256" })
+        .setSubject(userId)
+        .setIssuer(ISSUER)
+        .setAudience(AUDIENCE)
+        .setIssuedAt()
+        .setExpirationTime(`${ACCESS_TOKEN_TTL_SECONDS}s`)
+        .sign(accessKey);
 }
 
 // Returns the user id if the token is valid. THROWS if it is forged, expired, or malformed.
 export async function verifyAccessToken(token: string): Promise<{ userId: string }> {
-  const { payload } = await jwtVerify(token, accessKey, {
-    algorithms: ["HS256"],
-    issuer: ISSUER,
-    audience: AUDIENCE,
-  });
+    const { payload } = await jwtVerify(token, accessKey, {
+        algorithms: ["HS256"],
+        issuer: ISSUER,
+        audience: AUDIENCE,
+    });
 
-  if (typeof payload.sub !== "string") {
-    throw new Error("Token has no subject");
-  }
-  return { userId: payload.sub };
+    if (typeof payload.sub !== "string") {
+        throw new Error("Token has no subject");
+    }
+    return { userId: payload.sub };
 }

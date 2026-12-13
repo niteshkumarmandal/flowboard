@@ -6,20 +6,20 @@ import { AppError, unauthorized } from "../lib/errors";
 import { getAuth } from "./authenticate";
 
 export async function requireVerifiedEmail(req: Request, _res: Response, next: NextFunction) {
-  const { userId } = getAuth(req);
+    const { userId } = getAuth(req);
 
-  const [row] = await db
-    .select({ verifiedAt: users.emailVerifiedAt })
-    .from(users)
-    .where(eq(users.id, userId))
-    .limit(1);
+    const [row] = await db
+        .select({ verifiedAt: users.emailVerifiedAt })
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1);
 
-  // The token was valid but the user no longer exists (deleted account).
-  if (!row) throw unauthorized();
+    // The token was valid but the user no longer exists (deleted account).
+    if (!row) throw unauthorized();
 
-  if (!row.verifiedAt) {
-    throw new AppError(403, "EMAIL_NOT_VERIFIED", "Please verify your email address first");
-  }
+    if (!row.verifiedAt) {
+        throw new AppError(403, "EMAIL_NOT_VERIFIED", "Please verify your email address first");
+    }
 
-  next();
+    next();
 }

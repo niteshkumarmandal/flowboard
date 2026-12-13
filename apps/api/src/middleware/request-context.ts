@@ -6,9 +6,9 @@ import { runWithRequestContext } from "../lib/requestContext";
 const CLIENT_ID_PATTERN = /^[A-Za-z0-9-]{8,64}$/;
 
 export function requestContextMiddleware(req: Request, _res: Response, next: NextFunction): void {
-  const header = req.get(CLIENT_ID_HEADER);
-  const clientId = header && CLIENT_ID_PATTERN.test(header) ? header : null;
+    const header = req.get(CLIENT_ID_HEADER);
+    const clientId = header && CLIENT_ID_PATTERN.test(header) ? header : null;
 
-  // Everything that happens inside next() belongs to THIS request's context.
-  runWithRequestContext({ clientId, actorId: null }, () => next());
+    // Everything that happens inside next() belongs to THIS request's context.
+    runWithRequestContext({ clientId, actorId: null }, () => next());
 }

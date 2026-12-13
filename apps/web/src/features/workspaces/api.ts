@@ -7,21 +7,21 @@ const WorkspaceResponse = z.object({ workspace: WorkspaceSummarySchema });
 const MembersResponse = z.object({ members: z.array(MemberSchema) });
 
 export const workspacesApi = {
-  list: async () => (await apiFetch("/workspaces", { schema: WorkspacesResponse })).workspaces,
+    list: async () => (await apiFetch("/workspaces", { schema: WorkspacesResponse })).workspaces,
 
-  create: async (input: CreateWorkspaceInput) =>
-    (await apiFetch("/workspaces", { method: "POST", body: input, schema: WorkspaceResponse }))
-      .workspace,
+    create: async (input: CreateWorkspaceInput) =>
+        (await apiFetch("/workspaces", { method: "POST", body: input, schema: WorkspaceResponse }))
+            .workspace,
 
-  members: async (workspaceId: string) =>
-    (await apiFetch(`/workspaces/${workspaceId}/members`, { schema: MembersResponse })).members,
+    members: async (workspaceId: string) =>
+        (await apiFetch(`/workspaces/${workspaceId}/members`, { schema: MembersResponse })).members,
 
-  acceptInvite: async (token: string) =>
-    (
-      await apiFetch("/invites/accept", {
-        method: "POST",
-        body: { token },
-        schema: WorkspaceResponse,
-      })
-    ).workspace,
+    acceptInvite: async (token: string) =>
+        (
+            await apiFetch("/invites/accept", {
+                method: "POST",
+                body: { token },
+                schema: WorkspaceResponse,
+            })
+        ).workspace,
 };

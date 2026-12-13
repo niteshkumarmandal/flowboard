@@ -9,108 +9,113 @@ import { BoardCanvas } from "./dnd/BoardCanvas";
 import { useBoard } from "./hooks";
 
 export function BoardPage() {
-  const { workspaceId = "", boardId = "" } = useParams<{ workspaceId: string; boardId: string }>();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const openCardId = searchParams.get("card"); // URL state: which card is open
+    const { workspaceId = "", boardId = "" } = useParams<{
+        workspaceId: string;
+        boardId: string;
+    }>();
+    const [searchParams, setSearchParams] = useSearchParams();
+    const openCardId = searchParams.get("card"); // URL state: which card is open
 
-  const boardQuery = useBoard(boardId);
-  const data = boardQuery.data;
+    const boardQuery = useBoard(boardId);
+    const data = boardQuery.data;
 
-  const labelsById = useMemo(
-    () => new Map<string, LabelSummary>((data?.labels ?? []).map((label) => [label.id, label])),
-    [data?.labels],
-  );
+    const labelsById = useMemo(
+        () => new Map<string, LabelSummary>((data?.labels ?? []).map((label) => [label.id, label])),
+        [data?.labels],
+    );
 
-  const openCard = openCardId ? data?.cards.find((card) => card.id === openCardId) : undefined;
+    const openCard = openCardId ? data?.cards.find((card) => card.id === openCardId) : undefined;
 
-  // If the URL names a card that does not exist (anymore), clean the URL.
-  useEffect(() => {
-    if (data && openCardId && !openCard) {
-      setSearchParams(
-        (params) => {
-          params.delete("card");
-          return params;
-        },
-        { replace: true },
-      );
+    // If the URL names a card that does not exist (anymore), clean the URL.
+    useEffect(() => {
+        if (data && openCardId && !openCard) {
+            setSearchParams(
+                (params) => {
+                    params.delete("card");
+                    return params;
+                },
+                { replace: true },
+            );
+        }
+    }, [data, openCardId, openCard, setSearchParams]);
+
+    const openCardById = (cardId: string) => setSearchParams({ card: cardId });
+    const closeCard = () =>
+        setSearchParams(
+            (params) => {
+                params.delete("card");
+                return params;
+            },
+            { replace: true },
+        );
+
+    // ----- 1) loading -----
+    if (boardQuery.isPending) {
+        return (
+            <div className="flex gap-4 overflow-x-auto p-6">
+                {Array.from({ length: 3 }, (_, i) => (
+                    <Skeleton key={i} className="h-64 w-72 shrink-0" />
+                ))}
+            </div>
+        );
     }
-  }, [data, openCardId, openCard, setSearchParams]);
 
-  const openCardById = (cardId: string) => setSearchParams({ card: cardId });
-  const closeCard = () =>
-    setSearchParams(
-      (params) => {
-        params.delete("card");
-        return params;
-      },
-      { replace: true },
-    );
+    // ----- 2) error -----
+    if (boardQuery.isError) {
+        const notFound = isApiError(boardQuery.error) && boardQuery.error.status === 404;
+        return (
+            <div className="mx-auto max-w-md p-6">
+                <ErrorState
+                    message={
+                        notFound
+                            ? "This board does not exist or you do not have access."
+                            : "Could not load the board."
+                    }
+                    onRetry={notFound ? undefined : () => void boardQuery.refetch()}
+                />
+            </div>
+        );
+    }
 
-  // ----- 1) loading -----
-  if (boardQuery.isPending) {
+    // ----- 4) data -----
+    const { board, role } = boardQuery.data;
+    const canWrite = role !== "viewer" && !board.archived;
+
     return (
-      <div className="flex gap-4 overflow-x-auto p-6">
-        {Array.from({ length: 3 }, (_, i) => (
-          <Skeleton key={i} className="h-64 w-72 shrink-0" />
-        ))}
-      </div>
+        <div className="flex h-[calc(100vh-3.25rem)] flex-col">
+            <div className="flex items-center gap-3 px-6 py-3">
+                <Link to={`/w/${workspaceId}`} className="text-sm text-indigo-600 hover:underline">
+                    ← Boards
+                </Link>
+                <h1 className="text-xl font-semibold">{board.title}</h1>
+                {board.archived && (
+                    <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-800">
+                        Archived (read-only)
+                    </span>
+                )}
+                {role === "viewer" && (
+                    <span className="rounded bg-slate-200 px-2 py-0.5 text-xs text-slate-700">
+                        View only
+                    </span>
+                )}
+            </div>
+
+            <BoardCanvas
+                board={boardQuery.data}
+                canWrite={canWrite}
+                labelsById={labelsById}
+                onOpenCard={openCardById}
+            />
+
+            {openCard && (
+                <CardModal
+                    card={openCard}
+                    board={boardQuery.data}
+                    workspaceId={workspaceId}
+                    canWrite={canWrite}
+                    onClose={closeCard}
+                />
+            )}
+        </div>
     );
-  }
-
-  // ----- 2) error -----
-  if (boardQuery.isError) {
-    const notFound = isApiError(boardQuery.error) && boardQuery.error.status === 404;
-    return (
-      <div className="mx-auto max-w-md p-6">
-        <ErrorState
-          message={
-            notFound
-              ? "This board does not exist or you do not have access."
-              : "Could not load the board."
-          }
-          onRetry={notFound ? undefined : () => void boardQuery.refetch()}
-        />
-      </div>
-    );
-  }
-
-  // ----- 4) data -----
-  const { board, role } = boardQuery.data;
-  const canWrite = role !== "viewer" && !board.archived;
-
-  return (
-    <div className="flex h-[calc(100vh-3.25rem)] flex-col">
-      <div className="flex items-center gap-3 px-6 py-3">
-        <Link to={`/w/${workspaceId}`} className="text-sm text-indigo-600 hover:underline">
-          ← Boards
-        </Link>
-        <h1 className="text-xl font-semibold">{board.title}</h1>
-        {board.archived && (
-          <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-800">
-            Archived (read-only)
-          </span>
-        )}
-        {role === "viewer" && (
-          <span className="rounded bg-slate-200 px-2 py-0.5 text-xs text-slate-700">View only</span>
-        )}
-      </div>
-
-      <BoardCanvas
-        board={boardQuery.data}
-        canWrite={canWrite}
-        labelsById={labelsById}
-        onOpenCard={openCardById}
-      />
-
-      {openCard && (
-        <CardModal
-          card={openCard}
-          board={boardQuery.data}
-          workspaceId={workspaceId}
-          canWrite={canWrite}
-          onClose={closeCard}
-        />
-      )}
-    </div>
-  );
 }
