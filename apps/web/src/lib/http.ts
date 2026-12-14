@@ -1,6 +1,12 @@
-import { ApiErrorSchema, AuthResponseSchema, type AuthResponse } from "@flowboard/shared";
+import {
+    ApiErrorSchema,
+    AuthResponseSchema,
+    CLIENT_ID_HEADER,
+    type AuthResponse,
+} from "@flowboard/shared";
 import { type z } from "zod";
 import { getAccessToken, notifySessionExpired, setAccessToken } from "./tokenStore";
+import { CLIENT_ID } from "./clientId";
 
 // Everything goes through Vite's proxy at /api in dev
 const API_BASE = "/api";
@@ -118,6 +124,7 @@ async function request(path: string, options: RequestOptions): Promise<Response>
         if (FAKE_LATENCY_MS > 0) {
             await new Promise((resolve) => setTimeout(resolve, FAKE_LATENCY_MS));
         }
+        headers.set(CLIENT_ID_HEADER, CLIENT_ID);
 
         const res = await fetch(buildUrl(path, options.query), {
             method: options.method ?? "GET",

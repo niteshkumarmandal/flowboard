@@ -7,6 +7,9 @@ import { ErrorState } from "@/ui/ErrorState";
 import { Skeleton } from "@/ui/Skeleton";
 import { BoardCanvas } from "./dnd/BoardCanvas";
 import { useBoard } from "./hooks";
+import { ConnectionBadge } from "@/features/realtime/ConnectionBadge";
+import { PresenceBar } from "@/features/realtime/PresenceBar";
+import { useBoardRealtime } from "@/features/realtime/useBoardRealtime";
 
 export function BoardPage() {
     const { workspaceId = "", boardId = "" } = useParams<{
@@ -18,6 +21,8 @@ export function BoardPage() {
 
     const boardQuery = useBoard(boardId);
     const data = boardQuery.data;
+    // Keep this board live: remote changes patch the cache, presence is reported.
+    const { presence } = useBoardRealtime(boardId);
 
     const labelsById = useMemo(
         () => new Map<string, LabelSummary>((data?.labels ?? []).map((label) => [label.id, label])),
@@ -98,6 +103,10 @@ export function BoardPage() {
                         View only
                     </span>
                 )}
+                <div className="ml-auto flex items-center gap-3">
+                    <PresenceBar userIds={presence} workspaceId={workspaceId} />
+                    <ConnectionBadge />
+                </div>
             </div>
 
             <BoardCanvas
@@ -109,6 +118,7 @@ export function BoardPage() {
 
             {openCard && (
                 <CardModal
+                    key={openCard.id}
                     card={openCard}
                     board={boardQuery.data}
                     workspaceId={workspaceId}

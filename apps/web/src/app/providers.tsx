@@ -2,6 +2,7 @@ import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, type ReactNode } from "react";
 import { AuthProvider } from "@/features/auth/AuthProvider";
 import { ToastProvider } from "@/ui/Toast";
+import { RealtimeProvider } from "@/features/realtime/RealtimeProvider";
 
 // Only load the devtools in development. In production this is just "render nothing".
 const Devtools = import.meta.env.DEV
@@ -14,7 +15,9 @@ export function Providers({ client, children }: { client: QueryClient; children:
     return (
         <QueryClientProvider client={client}>
             <ToastProvider>
-                <AuthProvider>{children}</AuthProvider>
+                <AuthProvider>
+                    <RealtimeProvider>{children}</RealtimeProvider>
+                </AuthProvider>
             </ToastProvider>
             <Suspense fallback={null}>
                 <Devtools buttonPosition="bottom-left" />

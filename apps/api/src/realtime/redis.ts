@@ -5,7 +5,7 @@ import { logger } from "../lib/logger";
 function createConnection(name: string): Redis {
     const connection = new Redis(env.REDIS_URL, { maxRetriesPerRequest: 2 });
 
-    // Without this listenere a connection error would crash the whole process.
+    // Without this listener a connection error would crash the whole process.
     connection.on("error", (err) => {
         logger.error({ err, connection: name }, "redis connection error");
     });

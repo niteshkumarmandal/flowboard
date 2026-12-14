@@ -10,6 +10,7 @@ import { Input } from "@/ui/Input";
 import { Textarea } from "@/ui/Textarea";
 import { useToast } from "@/ui/Toast";
 import { useUpdateCard } from "./hooks";
+import { useEffect } from "react";
 
 // What the FORM holds: plain strings. (Converted to API values on submit.)
 const CardFormSchema = z.object({
@@ -31,10 +32,12 @@ export function CardDetailsForm({
     card,
     boardId,
     canWrite,
+    onDirtyChange,
 }: {
     card: CardSummary;
     boardId: string;
     canWrite: boolean;
+    onDirtyChange: (dirty: boolean) => void;
 }) {
     const toast = useToast();
     const updateCard = useUpdateCard(boardId);
@@ -43,11 +46,16 @@ export function CardDetailsForm({
         register,
         handleSubmit,
         setError,
+        reset,
         formState: { errors, isDirty, dirtyFields, isSubmitting },
     } = useForm<CardFormValues>({
         resolver: zodResolver(CardFormSchema),
         defaultValues: toFormValues(card),
     });
+    // Tell the modal whether the user has started editing (it decides what to do when the card changes).
+    useEffect(() => {
+        onDirtyChange(isDirty);
+    }, [isDirty, onDirtyChange]);
 
     const onSubmit = handleSubmit(async (values) => {
         // Build the API body with ONLY the changed fields, plus the version we last saw.
@@ -66,6 +74,7 @@ export function CardDetailsForm({
                 input: { version: card.version, ...changes },
             });
             toast.success("Card saved");
+            reset(values);
             // The board refetches; the new version changes our key; this form remounts fresh.
         } catch (error) {
             if (isApiError(error) && error.code === "VERSION_CONFLICT") {

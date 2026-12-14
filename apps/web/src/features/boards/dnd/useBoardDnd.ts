@@ -15,6 +15,7 @@ import {
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import type { BoardDetail } from "@flowboard/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { dragGate } from "@/lib/dragGate";
 import {
     buildDraft,
     findListOfCard,
@@ -29,13 +30,9 @@ import {
 } from "./dndModel";
 import { useMoveCard, useMoveList } from "./moveHooks";
 
-// ---------------------------------------------------------------
-// Collision detection: "which drop target is the dragged thing over?"
-// ---------------------------------------------------------------
 const collisionDetection: CollisionDetection = (args) => {
     const activeType = (args.active.data.current as DragData | undefined)?.type;
 
-    // Dragging a LIST: only other lists count.
     if (activeType === "list") {
         return closestCenter({
             ...args,
@@ -45,7 +42,6 @@ const collisionDetection: CollisionDetection = (args) => {
         });
     }
 
-    // Dragging a CARD: only cards and columns count (not the list wrappers).
     const candidates = {
         ...args,
         droppableContainers: args.droppableContainers.filter((container) => {
@@ -54,11 +50,10 @@ const collisionDetection: CollisionDetection = (args) => {
         }),
     };
 
-    const underPointer = pointerWithin(candidates); // mouse and touch: what is under the finger?
-    return underPointer.length > 0 ? underPointer : closestCorners(candidates); // keyboard fallback
+    const underPointer = pointerWithin(candidates);
+    return underPointer.length > 0 ? underPointer : closestCorners(candidates);
 };
 
-// After a keyboard drop, put focus back on the card (its element was re-created).
 function focusCard(cardId: string): void {
     window.requestAnimationFrame(() => {
         document.querySelector<HTMLElement>(`[data-card-id="${cardId}"]`)?.focus();
@@ -70,55 +65,81 @@ export function useBoardDnd({ board, canWrite }: { board: BoardDetail; canWrite:
     const moveCard = useMoveCard(boardId);
     const moveList = useMoveList(boardId);
 
-    // ----- Sensors: WHEN does a drag start? -----
     const sensors = useSensors(
-        // Mouse: only after moving 6 px, so a simple click still opens the card.
         useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
-        // Touch: only after holding 200 ms, so swiping still scrolls the page.
         useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
-        // Keyboard: Space starts. Enter is NOT a start key (it opens the card).
         useSensor(KeyboardSensor, {
             coordinateGetter: sortableKeyboardCoordinates,
             keyboardCodes: { start: ["Space"], cancel: ["Escape"], end: ["Space", "Enter"] },
         }),
     );
 
-    // ----- State -----
-    const [draft, setDraft] = useState<Draft | null>(null); // the throwaway layout while dragging
+    const [draft, setDraft] = useState<Draft | null>(null);
     const [activeCardId, setActiveCardId] = useState<string | null>(null);
     const [activeListId, setActiveListId] = useState<string | null>(null);
 
-    // After a drop we keep the draft on screen until the cache catches up (see 7.2).
-    const awaitingBoard = useRef<BoardDetail | null>(null); // the board object at drop time
-    const session = useRef(0); // increments for every drag, so late callbacks can be ignored
+    const awaitingBoard = useRef<BoardDetail | null>(null);
+    const session = useRef(0);
+
+    // ----- The drag gate (so remote events wait while we are busy) -----
+    const gateHeld = useRef(false);
+    const holdGate = () => {
+        if (!gateHeld.current) {
+            gateHeld.current = true;
+            dragGate.begin();
+        }
+    };
+    const releaseGate = () => {
+        if (gateHeld.current) {
+            gateHeld.current = false;
+            dragGate.end();
+        }
+    };
+
+    // Throw the draft away AND let remote events through again.
+    const clearDraft = () => {
+        awaitingBoard.current = null;
+        setDraft(null);
+        releaseGate();
+    };
+
+    // If this component disappears mid-drag, never leave the gate stuck.
+    useEffect(() => {
+        return () => {
+            if (gateHeld.current) {
+                gateHeld.current = false;
+                dragGate.end();
+            }
+        };
+    }, []);
 
     const baseDraft = useMemo(() => buildDraft(board), [board]);
-    const view = draft ?? baseDraft; // what the screen shows
+    const view = draft ?? baseDraft;
 
-    // The cache caught up with our optimistic update (the board object changed): drop the draft.
+    // The cache caught up with our optimistic update: the draft is no longer needed.
     useEffect(() => {
         if (awaitingBoard.current && awaitingBoard.current !== board) {
             awaitingBoard.current = null;
             setDraft(null);
+            if (gateHeld.current) {
+                gateHeld.current = false;
+                dragGate.end();
+            }
         }
     }, [board]);
 
-    // Safety net: when a mutation settles, clear the draft if it belongs to the drag that started it.
     const clearAfterSettle = (mySession: number) => {
-        if (session.current === mySession && awaitingBoard.current) {
-            awaitingBoard.current = null;
-            setDraft(null);
-        }
+        if (session.current === mySession && awaitingBoard.current) clearDraft();
     };
 
-    // ----- Events -----
     const handleDragStart = (event: DragStartEvent) => {
         if (!canWrite) return;
         const data = event.active.data.current as DragData | undefined;
 
-        session.current += 1; // a new drag: previous late callbacks no longer matter
+        session.current += 1;
         awaitingBoard.current = null;
-        setDraft(view); // start from exactly what is on screen now
+        holdGate(); // remote events now WAIT until we are done
+        setDraft(view);
 
         if (data?.type === "card") setActiveCardId(data.cardId);
         if (data?.type === "list") setActiveListId(data.listId);
@@ -129,8 +150,6 @@ export function useBoardDnd({ board, canWrite }: { board: BoardDetail; canWrite:
         const { active, over } = event;
         const activeData = active.data.current as DragData | undefined;
         const overData = over?.data.current as DragData | undefined;
-
-        // Only CARDS cross between lists. (Within one list, dnd-kit animates by itself.)
         if (!over || !overData || activeData?.type !== "card") return;
 
         setDraft((previous) => {
@@ -141,25 +160,22 @@ export function useBoardDnd({ board, canWrite }: { board: BoardDetail; canWrite:
             let insertIndex: number;
 
             if (overData.type === "card") {
-                if (overData.cardId === activeData.cardId) return previous; // hovering over itself
+                if (overData.cardId === activeData.cardId) return previous;
                 toListId = findListOfCard(previous, overData.cardId);
                 const overIndex = toListId
                     ? (previous.columns[toListId]?.indexOf(overData.cardId) ?? -1)
                     : -1;
-
-                // Over the LOWER half of that card? Then go after it, otherwise before it.
                 const translated = active.rect.current.translated;
                 const isBelow =
                     translated !== null && translated.top > over.rect.top + over.rect.height / 2;
                 insertIndex = overIndex + (isBelow ? 1 : 0);
             } else if (overData.type === "column") {
-                toListId = overData.listId; // over the column body (or an empty column): go to the end
+                toListId = overData.listId;
                 insertIndex = previous.columns[toListId]?.length ?? 0;
             } else {
-                return previous; // over a list wrapper while dragging a card: ignore
+                return previous;
             }
 
-            // Same list: nothing to do now (the final order is settled on drop).
             if (!fromListId || !toListId || fromListId === toListId) return previous;
             return moveCardToList(previous, activeData.cardId, toListId, insertIndex);
         });
@@ -173,33 +189,30 @@ export function useBoardDnd({ board, canWrite }: { board: BoardDetail; canWrite:
         setActiveCardId(null);
         setActiveListId(null);
 
-        // Not allowed, or dropped outside everything: discard the draft (snap back).
         if (!canWrite || !data || !over) {
-            setDraft(null);
+            clearDraft();
             return;
         }
 
         const overData = over.data.current as DragData | undefined;
         const mySession = session.current;
 
-        // ----- A CARD was dropped -----
         if (data.type === "card") {
-            // Inside one list the final order is decided now (dnd-kit's arrayMove semantics).
             const final =
                 overData?.type === "card"
                     ? reorderCardInList(current, data.cardId, overData.cardId)
                     : current;
 
             const placement = getCardPlacement(final, data.cardId);
-            const original = getCardPlacement(baseDraft, data.cardId); // where it was before the drag
+            const original = getCardPlacement(baseDraft, data.cardId);
             const stillExists = board.cards.some((card) => card.id === data.cardId);
 
             if (!placement || !original || !stillExists || samePlacement(placement, original)) {
-                setDraft(null); // nothing changed: snap back
+                clearDraft();
                 return;
             }
 
-            // A real change. Keep showing the draft until the optimistic cache update arrives.
+            // A real change: keep the draft (and the gate) until the cache catches up.
             setDraft(final);
             awaitingBoard.current = board;
 
@@ -208,15 +221,13 @@ export function useBoardDnd({ board, canWrite }: { board: BoardDetail; canWrite:
                 { onSettled: () => clearAfterSettle(mySession) },
             );
 
-            // Keyboard users: the card element was re-created, so give focus back.
             if (event.activatorEvent instanceof KeyboardEvent) focusCard(data.cardId);
             return;
         }
 
-        // ----- A LIST was dropped -----
         if (data.type === "list") {
             if (overData?.type !== "list") {
-                setDraft(null);
+                clearDraft();
                 return;
             }
 
@@ -225,7 +236,7 @@ export function useBoardDnd({ board, canWrite }: { board: BoardDetail; canWrite:
             const original = getListPlacement(baseDraft, data.listId);
 
             if (!placement || !original || placement.prevListId === original.prevListId) {
-                setDraft(null);
+                clearDraft();
                 return;
             }
 
@@ -239,22 +250,20 @@ export function useBoardDnd({ board, canWrite }: { board: BoardDetail; canWrite:
             return;
         }
 
-        setDraft(null);
+        clearDraft();
     };
 
-    // Escape (or any cancellation): throw the draft away.
     const handleDragCancel = () => {
         setActiveCardId(null);
         setActiveListId(null);
-        setDraft(null);
-        awaitingBoard.current = null;
+        clearDraft();
     };
 
     return {
         sensors,
         collisionDetection,
-        view, // the layout to DRAW: { listIds, columns }
-        activeCardId, // the card being dragged (for the floating copy)
+        view,
+        activeCardId,
         activeListId,
         handlers: {
             onDragStart: handleDragStart,
