@@ -6,7 +6,7 @@ import { db } from "../../db/client";
 import { invites, memberships, users, workspaces, type Workspace } from "../../db/schema";
 import { assertCan } from "../../authz/policy";
 import { AppError, conflict, forbidden, notFound } from "../../lib/errors";
-import { sendMail } from "../../lib/mailer";
+import { enqueueEmail } from "../../jobs/queues";
 import { makeSlug } from "../../lib/slug";
 import { addDays } from "../../lib/time";
 import { generateOpaqueToken, hashToken } from "../../lib/tokens";
@@ -181,7 +181,7 @@ export async function createInvite(
     // 5) Email the link AFTER the commit. Here we do NOT swallow mail errors:
     //    the inviter should know if the email could not be sent.
     const link = `${env.APP_URL}/invites/accept?token=${rawToken}`;
-    await sendMail({
+    await enqueueEmail({
         to: input.email,
         subject: `You are invited to join ${workspace.name} on Flowboard`,
         text: `You have been invited to join "${workspace.name}" as ${input.role}.\n\nAccept the invitation:\n${link}\n\nThe link expires in ${INVITE_TTL_DAYS} days. You must sign in with this email address (${input.email}).\n`,

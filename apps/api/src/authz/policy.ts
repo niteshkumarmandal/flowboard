@@ -10,7 +10,8 @@ export type Action =
     | "board:read"
     | "board:write"
     | "board:delete" // create/edit/delete boards, lists and cards
-    | "comment:write";
+    | "comment:write"
+    | "comment:moderate"; // delete other people's comments (owner only)
 
 // The permission table. Read it like a menu.
 // ReadonlySet = a collection we promise never to change after creation.
@@ -25,6 +26,7 @@ const permissions: Record<Role, ReadonlySet<Action>> = {
         "board:write",
         "comment:write",
         "board:delete",
+        "comment:moderate",
     ]),
 
     // Members can read and collaborate, but cannot manage the workspace or invite.

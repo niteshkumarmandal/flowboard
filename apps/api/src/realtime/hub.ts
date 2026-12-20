@@ -1,27 +1,24 @@
-import type { BoardEnvelopeDraft, ServerMessage } from "@flowboard/shared";
+import type { BoardEnvelopeDraft, NotificationSummary, ServerMessage } from "@flowboard/shared";
 import type { Redis } from "ioredis";
 import { WebSocket } from "ws";
 import { logger } from "../lib/logger";
-import { eventChannel, presenceChannel } from "./keys";
+import { eventChannel, presenceChannel, userChannel } from "./keys";
 
-// One connected browser tab.
 export interface Connection {
-    id: string; // random per connection
+    id: string;
     userId: string;
     ws: WebSocket;
-    isAlive: boolean; // for the server's ping/pong liveness check
-    boards: Set<string>; // boards this connection watches
-    queue: Promise<void>; // messages from this client are handled ONE AT A TIME, in order
-    windowStart: number; // simple per-connection rate limit
+    isAlive: boolean;
+    boards: Set<string>;
+    queue: Promise<void>;
+    windowStart: number;
     windowCount: number;
 }
 
-// A socket whose outgoing buffer is bigger than this is not reading: cut it off.
 const MAX_BUFFERED_BYTES = 1_000_000;
 
 export const encode = (message: ServerMessage): string => JSON.stringify(message);
 
-// Send an already-encoded string to one connection (with backpressure protection).
 export function sendTo(connection: Connection, payload: string): void {
     const { ws } = connection;
     if (ws.readyState !== WebSocket.OPEN) return;
@@ -36,71 +33,57 @@ export function sendTo(connection: Connection, payload: string): void {
 
 interface Room {
     connections: Set<Connection>;
-    ready: Promise<void>; // resolves when Redis confirmed our SUBSCRIBE
+    ready: Promise<void>;
 }
 
-// "rt:board:<uuid>:events" -> { boardId, kind: "events" }
-const CHANNEL_PATTERN = /^rt:board:([0-9a-f-]{36}):(events|presence)$/;
+const BOARD_CHANNEL = /^rt:board:([0-9a-f-]{36}):(events|presence)$/;
+const USER_CHANNEL = /^rt:user:([0-9a-f-]{36}):notifications$/;
 
 export class Hub {
-    private readonly rooms = new Map<string, Room>();
+    private readonly boardRooms = new Map<string, Room>();
+    private readonly userRooms = new Map<string, Room>();
     private seenReady = false;
 
     constructor(private readonly subscriber: Redis) {
         subscriber.on("message", (channel: string, message: string) =>
             this.onRedisMessage(channel, message),
         );
-
-        // "ready" fires on the first connection AND after every reconnection.
         subscriber.on("ready", () => {
-            if (this.seenReady) this.resyncAll(); // we were disconnected: events may have been lost
+            if (this.seenReady) this.resyncAll();
             this.seenReady = true;
         });
     }
 
-    // Add a connection to a board's room. Resolves once Redis is definitely delivering to us.
-    async join(boardId: string, connection: Connection): Promise<void> {
-        let room = this.rooms.get(boardId);
-
-        if (!room) {
-            // First local watcher: create the room and subscribe to Redis.
-            const created: Room = { connections: new Set(), ready: Promise.resolve() };
-            created.ready = this.subscriber
-                .subscribe(eventChannel(boardId), presenceChannel(boardId))
-                .then(() => undefined);
-            this.rooms.set(boardId, created);
-            room = created;
-        }
-
-        room.connections.add(connection);
-
-        try {
-            await room.ready; // everyone waits for the SAME subscription to be confirmed
-        } catch (error) {
-            room.connections.delete(connection);
-            if (room.connections.size === 0) this.rooms.delete(boardId);
-            throw error;
-        }
+    // ---------- board rooms (Phase 5) ----------
+    join(boardId: string, connection: Connection): Promise<void> {
+        return this.joinRoom(
+            this.boardRooms,
+            boardId,
+            [eventChannel(boardId), presenceChannel(boardId)],
+            connection,
+        );
     }
 
-    // Remove a connection. Returns true if the room is now gone.
     leave(boardId: string, connection: Connection): boolean {
-        const room = this.rooms.get(boardId);
-        if (!room) return true;
-
-        room.connections.delete(connection);
-        if (room.connections.size > 0) return false; // others still watch: keep the subscription
-
-        this.rooms.delete(boardId); // the last one left: stop listening to Redis for this board
-        void this.subscriber
-            .unsubscribe(eventChannel(boardId), presenceChannel(boardId))
-            .catch(() => undefined);
-        return true;
+        return this.leaveRoom(
+            this.boardRooms,
+            boardId,
+            [eventChannel(boardId), presenceChannel(boardId)],
+            connection,
+        );
     }
 
-    // Snapshot of the rooms (used by the presence refresh timer).
+    // ---------- user rooms (Phase 6): one per user, joined automatically ----------
+    joinUser(userId: string, connection: Connection): Promise<void> {
+        return this.joinRoom(this.userRooms, userId, [userChannel(userId)], connection);
+    }
+
+    leaveUser(userId: string, connection: Connection): boolean {
+        return this.leaveRoom(this.userRooms, userId, [userChannel(userId)], connection);
+    }
+
     entries(): [string, Connection[]][] {
-        return [...this.rooms].map(([boardId, room]) => [boardId, [...room.connections]]);
+        return [...this.boardRooms].map(([boardId, room]) => [boardId, [...room.connections]]);
     }
 
     async close(): Promise<void> {
@@ -113,19 +96,76 @@ export class Hub {
 
     // ---------------- private ----------------
 
+    // The shared "first watcher subscribes, everyone waits for it" logic.
+    private async joinRoom(
+        rooms: Map<string, Room>,
+        key: string,
+        channels: string[],
+        connection: Connection,
+    ): Promise<void> {
+        let room = rooms.get(key);
+
+        if (!room) {
+            const created: Room = { connections: new Set(), ready: Promise.resolve() };
+            created.ready = this.subscriber.subscribe(...channels).then(() => undefined);
+            rooms.set(key, created);
+            room = created;
+        }
+
+        room.connections.add(connection);
+
+        try {
+            await room.ready;
+        } catch (error) {
+            room.connections.delete(connection);
+            if (room.connections.size === 0) rooms.delete(key);
+            throw error;
+        }
+    }
+
+    private leaveRoom(
+        rooms: Map<string, Room>,
+        key: string,
+        channels: string[],
+        connection: Connection,
+    ): boolean {
+        const room = rooms.get(key);
+        if (!room) return true;
+
+        room.connections.delete(connection);
+        if (room.connections.size > 0) return false;
+
+        rooms.delete(key);
+        void this.subscriber.unsubscribe(...channels).catch(() => undefined);
+        return true;
+    }
+
     private onRedisMessage(channel: string, message: string): void {
         try {
-            const match = CHANNEL_PATTERN.exec(channel);
-            const boardId = match?.[1];
-            const kind = match?.[2];
+            // A user's personal notification channel.
+            const userMatch = USER_CHANNEL.exec(channel);
+            if (userMatch?.[1]) {
+                const room = this.userRooms.get(userMatch[1]);
+                if (!room) return;
+                const payload = encode({
+                    type: "notification",
+                    notification: JSON.parse(message) as NotificationSummary,
+                });
+                for (const connection of room.connections) sendTo(connection, payload);
+                return;
+            }
+
+            // A board's events or presence.
+            const boardMatch = BOARD_CHANNEL.exec(channel);
+            const boardId = boardMatch?.[1];
+            const kind = boardMatch?.[2];
             if (!boardId || !kind) return;
 
-            const room = this.rooms.get(boardId);
-            if (!room) return; // nobody local is watching (a late message after the last leave)
+            const room = this.boardRooms.get(boardId);
+            if (!room) return;
 
             let payload: string;
             if (kind === "events") {
-                // "41|{json}": the part before the FIRST "|" is the sequence number.
                 const separator = message.indexOf("|");
                 const seq = Number(message.slice(0, separator));
                 const draft = JSON.parse(message.slice(separator + 1)) as BoardEnvelopeDraft;
@@ -134,20 +174,22 @@ export class Hub {
                 const { userIds } = JSON.parse(message) as { userIds: string[] };
                 payload = encode({ type: "presence", boardId, userIds });
             }
-
-            // Encoded ONCE, sent to every local watcher.
             for (const connection of room.connections) sendTo(connection, payload);
         } catch (err) {
             logger.error({ err, channel }, "failed to handle a redis message");
         }
     }
 
-    // After a Redis reconnect: tell every watcher to refetch what they watch.
+    // After a Redis reconnect: messages may have been lost. Tell everyone to refetch.
     private resyncAll(): void {
         logger.warn("redis subscriber reconnected: asking all clients to resync");
-        for (const [boardId, room] of this.rooms) {
+        for (const [boardId, room] of this.boardRooms) {
             const payload = encode({ type: "resync", boardId });
             for (const connection of room.connections) sendTo(connection, payload);
+        }
+        const notificationsPayload = encode({ type: "notifications.resync" });
+        for (const room of this.userRooms.values()) {
+            for (const connection of room.connections) sendTo(connection, notificationsPayload);
         }
     }
 }

@@ -17,6 +17,7 @@ import { requireMembership } from "../workspaces/workspaces.service";
 import { requireBoardAccess } from "./board.access";
 import { toBoardSummary, toCardSummary, toLabelSummary, toListSummary } from "./board.mappers";
 import { publishBoardEvent } from "../../realtime/events";
+import { recordEvent, scopeOf } from "../../jobs/outbox";
 
 // ---------------------------------------------------------------
 // LIST (paginated, newest first)
@@ -181,8 +182,26 @@ export async function updateBoard(
     if (input.description !== undefined) changes.description = input.description;
     if (input.archived !== undefined) changes.archivedAt = input.archived ? new Date() : null;
 
-    const [row] = await db.update(boards).set(changes).where(eq(boards.id, boardId)).returning();
-    if (!row) throw notFound("Board not found"); // deleted while we were working
+    const rows = await db.transaction(async (tx) => {
+        const updated = await tx
+            .update(boards)
+            .set(changes)
+            .where(eq(boards.id, boardId))
+            .returning();
+
+        // Archiving or un-archiving is worth a line in the feed (and only if it really changed).
+        const wasArchived = ctx.board.archivedAt !== null;
+        if (updated[0] && input.archived !== undefined && wasArchived !== input.archived) {
+            await recordEvent(tx, scopeOf(ctx), {
+                type: input.archived ? "board.archived" : "board.unarchived",
+                data: {},
+            });
+        }
+        return updated;
+    });
+
+    const row = rows[0];
+    if (!row) throw notFound("Board not found");
 
     const summary = toBoardSummary(row);
     publishBoardEvent(boardId, { type: "board.updated", board: summary });

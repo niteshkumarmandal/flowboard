@@ -21,6 +21,8 @@ import {
     UpdateLabelSchema,
     UpdateListSchema,
     VerifyEmailSchema,
+    CreateCommentSchema,
+    UpdateCommentSchema,
 } from "@flowboard/shared";
 
 type Method = "get" | "post" | "put" | "patch" | "delete";
@@ -156,6 +158,28 @@ const endpoints: Endpoint[] = [
     endpoint("patch", "/labels/{id}", "Labels", "Edit a label", { body: UpdateLabelSchema }),
     endpoint("delete", "/labels/{id}", "Labels", "Delete a label", { status: 204 }),
     endpoint("post", "/realtime/ticket", "Realtime", "Get a one-time WebSocket ticket"),
+    endpoint("get", "/cards/{id}/comments", "Comments", "List comments (newest first)", {
+        query: ["limit", "cursor"],
+    }),
+    endpoint("post", "/cards/{id}/comments", "Comments", "Add a comment", {
+        body: CreateCommentSchema,
+        status: 201,
+    }),
+    endpoint("patch", "/comments/{id}", "Comments", "Edit your comment", {
+        body: UpdateCommentSchema,
+    }),
+    endpoint("delete", "/comments/{id}", "Comments", "Delete a comment", { status: 204 }),
+    endpoint("get", "/boards/{id}/activity", "Activity", "The board's activity feed", {
+        query: ["limit", "cursor"],
+    }),
+    endpoint("get", "/notifications", "Notifications", "My notifications", {
+        query: ["limit", "cursor", "unread"],
+    }),
+    endpoint("get", "/notifications/unread-count", "Notifications", "How many unread"),
+    endpoint("post", "/notifications/read-all", "Notifications", "Mark everything read", {
+        status: 204,
+    }),
+    endpoint("post", "/notifications/{id}/read", "Notifications", "Mark one read", { status: 204 }),
 ];
 
 // zod schema -> JSON Schema. "any" for the odd shape that cannot be represented.

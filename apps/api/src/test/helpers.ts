@@ -13,7 +13,8 @@ export const CLIENT_HEADER = CLIENT_HEADER_NAME;
 // CASCADE handles foreign keys; RESTART IDENTITY resets counters.
 export async function resetDb(): Promise<void> {
     await db.execute(
-        sql`TRUNCATE TABLE card_assignees, card_labels, cards, labels, lists, boards,
+        sql`TRUNCATE TABLE notifications, activity, outbox_events, comment_mentions, comments,
+        card_assignees, card_labels, cards, labels, lists, boards,
         invites, memberships, workspaces, one_time_tokens, refresh_tokens, users
         RESTART IDENTITY CASCADE`,
     );

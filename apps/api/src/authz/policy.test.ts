@@ -33,4 +33,10 @@ describe("authorization policy", () => {
         expect(can("member", "board:delete")).toBe(false);
         expect(can("viewer", "board:delete")).toBe(false);
     });
+
+    it("only owners can moderate comments", () => {
+        expect(can("owner", "comment:moderate")).toBe(true);
+        expect(can("member", "comment:moderate")).toBe(false);
+        expect(can("viewer", "comment:moderate")).toBe(false);
+    });
 });

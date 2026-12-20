@@ -238,7 +238,7 @@ export function attachGateway(server: Server, options: { instance?: string } = {
             // The callback receives the newly established WebSocket.
             // We then initialise its connection state.
             wss.handleUpgrade(req, socket, head, (ws) => {
-                onConnection(ws, userId);
+                void onConnection(ws, userId);
             });
         } catch (err) {
             // Log unexpected handshake errors.
@@ -268,58 +268,47 @@ export function attachGateway(server: Server, options: { instance?: string } = {
     //
     // ws: newly established WebSocket.
     // userId: authenticated user obtained from the one-time ticket.
-    function onConnection(ws: WebSocket, userId: string): void {
-        // Create the state associated with this browser connection.
+    async function onConnection(ws: WebSocket, userId: string): Promise<void> {
         const connection: Connection = {
-            id: randomUUID(), // Unique ID for this browser connection.
-            userId, // Authenticated user.
-            ws, // Actual WebSocket object.
-            isAlive: true, // Used by server heartbeat checks.
-            boards: new Set(), // Boards this connection currently watches.
-            queue: Promise.resolve(), // Serialises incoming message handling.
-            windowStart: Date.now(), // Start of the rate-limit window.
-            windowCount: 0, // Messages received in this window.
+            id: randomUUID(),
+            userId,
+            ws,
+            isAlive: true,
+            boards: new Set(),
+            queue: Promise.resolve(),
+            windowStart: Date.now(),
+            windowCount: 0,
         };
-
-        // Register this connection in the API server's active connection Set.
         connections.add(connection);
-
-        // Log the new connection.
         logger.info({ connectionId: connection.id, userId }, "websocket connected");
 
-        // Tell the browser that its connection has been established.
-        // Also provide the connection ID and API instance identifier.
-        send(connection, {
-            type: "hello",
-            connectionId: connection.id,
-            instance,
-        });
-
-        // Browser automatically responds to protocol-level ping frames.
-        // When a pong arrives, mark the connection as alive.
         ws.on("pong", () => {
             connection.isAlive = true;
         });
-
-        // Handle messages received from the browser.
         ws.on("message", (raw) => onMessage(connection, raw));
-
-        // Log WebSocket errors.
-        ws.on("error", (err) => {
-            logger.warn({ err, connectionId: connection.id }, "websocket error");
-        });
-
-        // When the socket closes, clean up its subscriptions and presence.
+        ws.on("error", (err) =>
+            logger.warn({ err, connectionId: connection.id }, "websocket error"),
+        );
         ws.on("close", () => {
-            // Start asynchronous cleanup.
-            // finally() removes the task from closeTasks when it finishes.
             const task: Promise<void> = onClose(connection).finally(() => {
                 closeTasks.delete(task);
             });
-
-            // Track this cleanup task so shutdown can wait for it.
             closeTasks.add(task);
         });
+
+        try {
+            // Automatically listen to THIS user's notifications. The user id comes from the
+            // verified ticket, never from anything the client sent.
+            await hub.joinUser(userId, connection);
+        } catch (err) {
+            logger.error({ err }, "could not join the user room");
+            ws.close(1011, "Server error");
+            return;
+        }
+
+        send(connection, { type: "hello", connectionId: connection.id, instance });
+        // "Refetch your notifications": covers everything that happened while you were disconnected.
+        send(connection, { type: "notifications.resync" });
     }
 
     // ================================================================
@@ -573,6 +562,8 @@ export function attachGateway(server: Server, options: { instance?: string } = {
         connections.delete(connection);
 
         logger.info({ connectionId: connection.id }, "websocket closed");
+
+        hub.leaveUser(connection.userId, connection);
 
         // A connection can watch multiple boards.
         // Clean up every board it was watching.

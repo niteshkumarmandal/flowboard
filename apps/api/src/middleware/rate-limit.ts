@@ -30,3 +30,6 @@ export const emailLimiter = createLimiter({ windowMs: 60 * 60 * 1000, limit: 5 }
 
 // Reconnecting browsers ask for a fresh ticket each time: allow plenty, but not unlimited.
 export const ticketLimiter = createLimiter({ windowMs: 60 * 1000, limit: 60 });
+
+// Writing comments: 30 per minute per IP.
+export const commentLimiter = createLimiter({ windowMs: 60 * 1000, limit: 30 });

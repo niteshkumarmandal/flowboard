@@ -24,3 +24,5 @@ export * from "./workspaces";
 export * from "./boards";
 export * from "./ordering";
 export * from "./realtime";
+export * from "./mentions";
+export * from "./collab";

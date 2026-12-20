@@ -8,6 +8,7 @@ import {
     timestamp,
     uniqueIndex,
     uuid,
+    jsonb,
 } from "drizzle-orm/pg-core";
 
 export const workspaceRoleEnum = pgEnum("workspace_role", ["owner", "member", "viewer"]);
@@ -295,6 +296,110 @@ export const cardAssignees = pgTable(
     ],
 );
 
+export const notificationTypeEnum = pgEnum("notification_type", ["mention", "assigned"]);
+
+// Milliseconds, so JS dates round-trip exactly (needed for cursor pagination).
+const createdAtMs = () =>
+    timestamp("created_at", { withTimezone: true, precision: 3 }).notNull().defaultNow();
+
+export const comments = pgTable(
+    "comments",
+    {
+        id: uuid("id").primaryKey().defaultRandom(),
+        cardId: uuid("card_id")
+            .notNull()
+            .references(() => cards.id, { onDelete: "cascade" }),
+        boardId: uuid("board_id") // denormalised, like cards.board_id: cheap access checks
+            .notNull()
+            .references(() => boards.id, { onDelete: "cascade" }),
+        // If the author's account is deleted we keep the comment, with no author.
+        authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
+        body: text("body").notNull(), // markdown, mention tokens included
+        createdAt: createdAtMs(),
+        editedAt: timestamp("edited_at", { withTimezone: true, precision: 3 }), // NULL = never edited
+    },
+    (t) => [index("comments_card_created_idx").on(t.cardId, t.createdAt, t.id)],
+);
+
+export const commentMentions = pgTable(
+    "comment_mentions",
+    {
+        commentId: uuid("comment_id")
+            .notNull()
+            .references(() => comments.id, { onDelete: "cascade" }),
+        userId: uuid("user_id")
+            .notNull()
+            .references(() => users.id, { onDelete: "cascade" }),
+    },
+    (t) => [primaryKey({ columns: [t.commentId, t.userId] })],
+);
+
+// The OUTBOX: facts that happened, written in the same transaction as the change.
+export const outboxEvents = pgTable(
+    "outbox_events",
+    {
+        id: uuid("id").primaryKey().defaultRandom(),
+        type: text("type").notNull(), // "card.moved", "comment.created"...
+        boardId: uuid("board_id").notNull(), // NO foreign keys: an event is a fact, it must outlive its board
+        workspaceId: uuid("workspace_id").notNull(),
+        actorId: uuid("actor_id"), // who caused it (from the request context)
+        payload: jsonb("payload").notNull(), // the event's `data`
+        createdAt: createdAtMs(),
+        publishedAt: timestamp("published_at", { withTimezone: true, precision: 3 }), // NULL = not delivered yet
+    },
+    (t) => [index("outbox_pending_idx").on(t.publishedAt, t.createdAt)],
+);
+
+// The ACTIVITY FEED: a projection (a read-optimised copy) built from outbox events.
+export const activity = pgTable(
+    "activity",
+    {
+        id: uuid("id").primaryKey().defaultRandom(),
+        // UNIQUE: the same event can never produce two feed entries (idempotency).
+        eventId: uuid("event_id").notNull().unique(),
+        boardId: uuid("board_id")
+            .notNull()
+            .references(() => boards.id, { onDelete: "cascade" }),
+        actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+        type: text("type").notNull(),
+        data: jsonb("data").notNull(),
+        createdAt: createdAtMs(),
+    },
+    (t) => [index("activity_board_created_idx").on(t.boardId, t.createdAt, t.id)],
+);
+
+export const notifications = pgTable(
+    "notifications",
+    {
+        id: uuid("id").primaryKey().defaultRandom(),
+        userId: uuid("user_id")
+            .notNull()
+            .references(() => users.id, { onDelete: "cascade" }),
+        type: notificationTypeEnum("type").notNull(),
+        actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+        actorName: text("actor_name"), // SNAPSHOT of the actor's name
+        workspaceId: uuid("workspace_id").notNull(),
+        boardId: uuid("board_id")
+            .notNull()
+            .references(() => boards.id, { onDelete: "cascade" }),
+        cardId: uuid("card_id")
+            .notNull()
+            .references(() => cards.id, { onDelete: "cascade" }), // card deleted: its notifications go too
+        commentId: uuid("comment_id").references(() => comments.id, { onDelete: "cascade" }),
+        cardTitle: text("card_title").notNull(),
+        boardTitle: text("board_title").notNull(),
+        excerpt: text("excerpt"),
+        // UNIQUE: "mention:<commentId>:<userId>" etc. The database refuses a second copy.
+        dedupeKey: text("dedupe_key").notNull().unique(),
+        readAt: timestamp("read_at", { withTimezone: true, precision: 3 }), // NULL = unread
+        createdAt: createdAtMs(),
+    },
+    (t) => [
+        index("notifications_user_created_idx").on(t.userId, t.createdAt, t.id),
+        index("notifications_user_unread_idx").on(t.userId, t.readAt),
+    ],
+);
+
 // Row types for the new tables
 export type User = typeof users.$inferSelect;
 export type Workspace = typeof workspaces.$inferSelect;
@@ -302,3 +407,7 @@ export type Board = typeof boards.$inferSelect;
 export type ListRow = typeof lists.$inferSelect;
 export type CardRow = typeof cards.$inferSelect;
 export type LabelRow = typeof labels.$inferSelect;
+export type CommentRow = typeof comments.$inferSelect;
+export type OutboxRow = typeof outboxEvents.$inferSelect;
+export type ActivityRow = typeof activity.$inferSelect;
+export type NotificationRow = typeof notifications.$inferSelect;

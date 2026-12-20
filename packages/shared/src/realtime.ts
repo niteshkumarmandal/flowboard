@@ -5,6 +5,7 @@ import {
     CardSummarySchema,
     LabelSummarySchema,
 } from "./boards";
+import { CommentSchema, NotificationSchema } from "./collab";
 
 const Uuid = z.uuid();
 
@@ -35,6 +36,11 @@ export const BoardEventSchema = z.discriminatedUnion("type", [
     z.object({ type: z.literal("label.created"), label: LabelSummarySchema }),
     z.object({ type: z.literal("label.updated"), label: LabelSummarySchema }),
     z.object({ type: z.literal("label.deleted"), labelId: Uuid }),
+    z.object({ type: z.literal("comment.created"), comment: CommentSchema }),
+    z.object({ type: z.literal("comment.updated"), comment: CommentSchema }),
+    z.object({ type: z.literal("comment.deleted"), commentId: Uuid, cardId: Uuid }),
+    // "The activity feed has a new entry": clients with the feed open refetch it.
+    z.object({ type: z.literal("activity.created") }),
 ]);
 
 export type BoardEvent = z.infer<typeof BoardEventSchema>;
@@ -78,6 +84,8 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
         message: z.string(),
         boardId: Uuid.optional(),
     }),
+    z.object({ type: z.literal("notification"), notification: NotificationSchema }),
+    z.object({ type: z.literal("notifications.resync") }),
 ]);
 export type ServerMessage = z.infer<typeof ServerMessageSchema>;
 

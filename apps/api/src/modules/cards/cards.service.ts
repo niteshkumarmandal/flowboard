@@ -27,6 +27,7 @@ import {
 } from "../boards/board.access";
 import { toCardSummary } from "../boards/board.mappers";
 import { publishBoardEvent } from "../../realtime/events";
+import { recordEvent, scopeOf } from "../../jobs/outbox";
 
 // Save renumbered siblings (rare tie-repair case).
 async function applyResets(tx: DbTransaction, resets: Map<string, string> | null) {
@@ -104,6 +105,11 @@ export async function createCard(
             .returning();
         if (!row) throw new Error("Insert returned no row");
 
+        await recordEvent(tx, scopeOf(ctx), {
+            type: "card.created",
+            data: { cardId: row.id, cardTitle: row.title, listTitle: ctx.list.title },
+        });
+
         return { card: toCardSummary(row, [], []), renumbered: resets !== null }; // a brand-new card has no labels or assignees
     });
 
@@ -132,26 +138,35 @@ export async function updateCard(
     const ctx = await requireCardAccess(userId, cardId);
     assertBoardWritable(ctx);
 
-    // Only the fields the client sent. undefined = untouched, null = clear.
     const changes: Partial<typeof cards.$inferInsert> = {};
     if (input.title !== undefined) changes.title = input.title;
     if (input.description !== undefined) changes.description = input.description;
     if (input.dueAt !== undefined)
         changes.dueAt = input.dueAt === null ? null : new Date(input.dueAt);
 
-    // ONE atomic statement:
-    //   "update the card ONLY IF it still has the version the client saw,
-    //    and bump the version in the same breath".
-    // sql`...` lets us write "version = version + 1" so the increment happens inside Postgres.
-    const updated = await db
-        .update(cards)
-        .set({ ...changes, version: sql`${cards.version} + 1` })
-        .where(and(eq(cards.id, cardId), eq(cards.version, input.version)))
-        .returning();
+    // Which fields did the person actually change? (for the activity sentence)
+    const fields = (["title", "description", "dueAt"] as const).filter(
+        (field) => input[field] !== undefined,
+    );
 
-    const row = updated[0];
+    const row = await db.transaction(async (tx) => {
+        const updated = await tx
+            .update(cards)
+            .set({ ...changes, version: sql`${cards.version} + 1` })
+            .where(and(eq(cards.id, cardId), eq(cards.version, input.version)))
+            .returning();
+
+        const updatedRow = updated[0];
+        if (!updatedRow) return null; // stale version: nothing was changed, nothing is recorded
+
+        await recordEvent(tx, scopeOf(ctx), {
+            type: "card.updated",
+            data: { cardId, cardTitle: updatedRow.title, fields },
+        });
+        return updatedRow;
+    });
+
     if (!row) {
-        // Zero rows matched: someone else saved first. Tell the client the current version.
         const [current] = await db
             .select({ version: cards.version })
             .from(cards)
@@ -170,7 +185,6 @@ export async function updateCard(
     publishBoardEvent(ctx.board.id, { type: "card.updated", card });
     return card;
 }
-
 // ---------------------------------------------------------------
 // MOVE (reorder in a list, or move to another list of the same board)
 // ---------------------------------------------------------------
@@ -187,13 +201,25 @@ export async function moveCard(
     }
 
     const [targetList] = await db
-        .select({ id: lists.id })
+        .select({ id: lists.id, title: lists.title })
         .from(lists)
         .where(and(eq(lists.id, input.listId), eq(lists.boardId, ctx.board.id)))
         .limit(1);
     if (!targetList) throw notFound("List not found");
 
-    let renumbered = false; // set inside the transaction if sibling positions had to be repaired
+    // Only a move to ANOTHER list is worth recording. We need the old list's title for the sentence.
+    const changedList = ctx.card.listId !== input.listId;
+    let fromListTitle = "";
+    if (changedList) {
+        const [from] = await db
+            .select({ title: lists.title })
+            .from(lists)
+            .where(eq(lists.id, ctx.card.listId))
+            .limit(1);
+        fromListTitle = from?.title ?? "";
+    }
+
+    let renumbered = false;
 
     await db.transaction(async (tx) => {
         await lockListRow(tx, input.listId);
@@ -208,6 +234,18 @@ export async function moveCard(
         await applyResets(tx, resets);
 
         await tx.update(cards).set({ listId: input.listId, position }).where(eq(cards.id, cardId));
+
+        if (changedList) {
+            await recordEvent(tx, scopeOf(ctx), {
+                type: "card.moved",
+                data: {
+                    cardId,
+                    cardTitle: ctx.card.title,
+                    fromListTitle,
+                    toListTitle: targetList.title,
+                },
+            });
+        }
     });
 
     const [fresh] = await db.select().from(cards).where(eq(cards.id, cardId)).limit(1);
@@ -224,7 +262,16 @@ export async function moveCard(
 export async function deleteCard(userId: string, cardId: string): Promise<void> {
     const ctx = await requireCardAccess(userId, cardId);
     assertBoardWritable(ctx);
-    await db.delete(cards).where(eq(cards.id, cardId));
+
+    await db.transaction(async (tx) => {
+        await tx.delete(cards).where(eq(cards.id, cardId));
+        // The title is stored IN the event, so history stays readable after the card is gone.
+        await recordEvent(tx, scopeOf(ctx), {
+            type: "card.deleted",
+            data: { cardTitle: ctx.card.title },
+        });
+    });
+
     publishBoardEvent(ctx.board.id, { type: "card.deleted", cardId });
 }
 
@@ -303,11 +350,32 @@ export async function setCardAssignees(
     }
 
     await db.transaction(async (tx) => {
+        // Who was assigned BEFORE? We need the difference to know who was added and who was removed.
+        const before = (
+            await tx
+                .select({ userId: cardAssignees.userId })
+                .from(cardAssignees)
+                .where(eq(cardAssignees.cardId, cardId))
+        ).map((row) => row.userId);
+
         await tx.delete(cardAssignees).where(eq(cardAssignees.cardId, cardId));
         if (unique.length > 0) {
             await tx
                 .insert(cardAssignees)
                 .values(unique.map((assigneeId) => ({ cardId, userId: assigneeId })));
+        }
+
+        for (const assigneeId of unique.filter((id) => !before.includes(id))) {
+            await recordEvent(tx, scopeOf(ctx), {
+                type: "card.assigned",
+                data: { cardId, cardTitle: ctx.card.title, assigneeId },
+            });
+        }
+        for (const assigneeId of before.filter((id) => !unique.includes(id))) {
+            await recordEvent(tx, scopeOf(ctx), {
+                type: "card.unassigned",
+                data: { cardId, cardTitle: ctx.card.title, assigneeId },
+            });
         }
     });
 

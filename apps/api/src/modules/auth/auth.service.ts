@@ -12,7 +12,7 @@ import { isUniqueViolation } from "../../db/errors";
 import { oneTimeTokens, refreshTokens, users, type User } from "../../db/schema";
 import { AppError, conflict, unauthorized } from "../../lib/errors";
 import { logger } from "../../lib/logger";
-import { sendMail } from "../../lib/mailer";
+import { enqueueEmail } from "../../jobs/queues";
 import { getDummyHash, hashPassword, verifyPassword } from "../../lib/password";
 import { addDays, addHours, addMinutes } from "../../lib/time";
 import { generateOpaqueToken, hashToken, signAccessToken } from "../../lib/tokens";
@@ -41,9 +41,10 @@ export function toPublicUser(user: User): PublicUser {
 
 async function sendMailSafely(message: { to: string; subject: string; text: string }) {
     try {
-        await sendMail(message);
+        await enqueueEmail(message);
     } catch (err) {
-        logger.error({ err, to: message.to, subject: message.subject }, "failed to send email");
+        // Could not even enqueue (Redis down?). The user can request another email.
+        logger.error({ err, to: message.to, subject: message.subject }, "failed to enqueue email");
     }
 }
 

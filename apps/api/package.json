@@ -11,12 +11,16 @@
         "test:watch": "vitest",
         "db:generate": "drizzle-kit generate",
         "db:migrate": "tsx src/scripts/migrate.ts",
-        "db:seed": "tsx src/scripts/seed.ts"
+        "db:seed": "tsx src/scripts/seed.ts",
+        "dev:lb": "tsx src/scripts/dev-lb.ts",
+        "dev:worker": "tsx watch src/worker.ts",
+        "start:worker": "tsx src/worker.ts"
     },
     "dependencies": {
         "@flowboard/shared": "workspace:*",
         "@node-rs/argon2": "^2.2.2",
         "D": "^1.0.0",
+        "bullmq": "^6.7.16",
         "cookie-parser": "^1.4.7",
         "dotenv": "^18.0.10",
         "drizzle-orm": "^0.45.4",

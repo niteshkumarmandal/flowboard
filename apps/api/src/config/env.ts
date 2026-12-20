@@ -21,6 +21,17 @@ const envSchema = z.object({
     SMTP_HOST: z.string().min(1),
     SMTP_PORT: z.coerce.number().int().positive(),
     MAIL_FROM: z.string().min(1),
+
+    // "queue": real BullMQ jobs (development, production).
+    // "inline": run jobs immediately in the same process (tests: deterministic, no timing).
+    JOBS_MODE: z.enum(["queue", "inline"]).default("queue"),
+
+    // Run the queue workers and the outbox relay inside this process?
+    // true for development; in production you may run separate worker processes instead.
+    RUN_WORKERS: z
+        .enum(["true", "false"])
+        .default("true")
+        .transform((value) => value === "true"),
 });
 
 const parsed = envSchema.safeParse(process.env);

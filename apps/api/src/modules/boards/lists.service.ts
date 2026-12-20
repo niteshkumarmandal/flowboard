@@ -13,6 +13,7 @@ import {
 } from "./board.access";
 import { toListSummary } from "./board.mappers";
 import { publishBoardEvent } from "../../realtime/events";
+import { recordEvent, scopeOf } from "../../jobs/outbox";
 
 // Save renumbered siblings (only happens in the rare tie-repair case).
 async function applyResets(tx: DbTransaction, resets: Map<string, string> | null) {
@@ -57,6 +58,10 @@ export async function createList(
             .values({ boardId, title: input.title, position })
             .returning();
         if (!row) throw new Error("Insert returned no row");
+        await recordEvent(tx, scopeOf(ctx), {
+            type: "list.created",
+            data: { listTitle: row.title },
+        });
 
         return { list: toListSummary(row), renumbered: resets !== null };
     });
@@ -137,6 +142,13 @@ export async function deleteList(userId: string, listId: string): Promise<void> 
     const ctx = await requireListAccess(userId, listId);
     assertBoardWritable(ctx);
 
-    await db.delete(lists).where(eq(lists.id, listId));
+    await db.transaction(async (tx) => {
+        await tx.delete(lists).where(eq(lists.id, listId));
+        await recordEvent(tx, scopeOf(ctx), {
+            type: "list.deleted",
+            data: { listTitle: ctx.list.title },
+        });
+    });
+
     publishBoardEvent(ctx.board.id, { type: "list.deleted", listId });
 }

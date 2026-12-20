@@ -6,3 +6,6 @@ export const presenceChannel = (boardId: string): string => `rt:board:${boardId}
 export const seqKey = (boardId: string): string => `rt:board:${boardId}:seq`; // the event counter
 export const presenceKey = (boardId: string): string => `rt:board:${boardId}`; // sorted set
 export const ticketKey = (ticketHash: string): string => `rt:ticket:${ticketHash}`;
+
+// Each user has a personal channel for notifications.
+export const userChannel = (userId: string): string => `rt:user:${userId}:notifications`;

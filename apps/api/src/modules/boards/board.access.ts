@@ -8,10 +8,12 @@ import {
     labels,
     lists,
     memberships,
+    comments,
     type Board,
     type CardRow,
     type LabelRow,
     type ListRow,
+    type CommentRow,
 } from "../../db/schema";
 import { conflict, notFound } from "../../lib/errors";
 
@@ -28,6 +30,9 @@ export interface CardContext extends BoardContext {
 }
 export interface LabelContext extends BoardContext {
     label: LabelRow;
+}
+export interface CommentContext extends BoardContext {
+    comment: CommentRow;
 }
 
 // ---------------------------------------------------------------
@@ -131,4 +136,23 @@ export async function lockListRow(tx: DbTransaction, listId: string): Promise<vo
         .where(eq(lists.id, listId))
         .for("update");
     if (rows.length === 0) throw notFound("List not found");
+}
+
+export async function requireCommentAccess(
+    userId: string,
+    commentId: string,
+): Promise<CommentContext> {
+    const [row] = await db
+        .select({ comment: comments, board: boards, role: memberships.role })
+        .from(comments)
+        .innerJoin(boards, eq(comments.boardId, boards.id))
+        .innerJoin(
+            memberships,
+            and(eq(memberships.workspaceId, boards.workspaceId), eq(memberships.userId, userId)),
+        )
+        .where(eq(comments.id, commentId))
+        .limit(1);
+
+    if (!row) throw notFound("Comment not found");
+    return row;
 }

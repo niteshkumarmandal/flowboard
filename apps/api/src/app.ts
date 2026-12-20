@@ -18,6 +18,9 @@ import { docsRouter } from "./routes/docs.routes";
 import { healthRouter } from "./routes/health.routes";
 import { requestContextMiddleware } from "./middleware/request-context";
 import { realtimeRouter } from "./routes/realtime.routes";
+import { boardActivityRouter } from "./modules/activity/activity.routes";
+import { cardCommentsRouter, commentsRouter } from "./modules/comments/comments.routes";
+import { notificationsRouter } from "./modules/notifications/notifications.routes";
 
 export function createApp() {
     const app = express();
@@ -54,6 +57,10 @@ export function createApp() {
     app.use("/cards", cardsRouter);
     app.use("/labels", labelsRouter);
     app.use("/realtime", realtimeRouter);
+    app.use("/cards", cardCommentsRouter); // /cards/:id/comments (after the Phase 2 cardsRouter)
+    app.use("/comments", commentsRouter);
+    app.use("/boards", boardActivityRouter); // /boards/:id/activity (after the Phase 2 boardsRouter)
+    app.use("/notifications", notificationsRouter);
 
     //  Nothing matched => 404 JSON
     app.use(notFoundHandler);

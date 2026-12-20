@@ -4,6 +4,8 @@ import { createApp } from "./app";
 import { pool } from "./db/client";
 import { attachGateway } from "./realtime/gateway";
 import { closeRedis } from "./realtime/redis";
+import { startWorkers } from "./jobs/workers";
+import { closeBullConnection } from "./jobs/connection";
 
 const app = createApp();
 
@@ -13,6 +15,8 @@ const server = app.listen(env.PORT, () => {
 
 // WebSockets live on the SAME HTTP server (same port) at /ws.
 const gateway = attachGateway(server);
+// Development and small deployments: run the workers inside the API process.
+const workers = env.RUN_WORKERS ? startWorkers() : null;
 
 async function shutdown(signal: string): Promise<void> {
     logger.info({ signal }, "shutdown requested");
@@ -25,6 +29,8 @@ async function shutdown(signal: string): Promise<void> {
 
     try {
         await gateway.close(); // 1) tell WebSocket clients "going away" and clean up presence
+        await workers?.close(); // finish jobs in progress, stop the relay
+        await closeBullConnection();
         await new Promise<void>((resolve, reject) => {
             server.close((err) => (err ? reject(err) : resolve())); // 2) finish in-flight HTTP requests
         });

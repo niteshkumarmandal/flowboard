@@ -17,6 +17,9 @@ export default defineConfig({
             SMTP_HOST: "localhost",
             SMTP_PORT: "1025",
             MAIL_FROM: "Flowboard <test@flowboard.local>",
+
+            JOBS_MODE: "inline", // tests run jobs immediately: no waiting, no flakiness
+            RUN_WORKERS: "false",
         },
     },
 });
