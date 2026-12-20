@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import type { LabelSummary } from "@flowboard/shared";
 import { CardModal } from "@/features/cards/CardModal";
@@ -10,6 +10,8 @@ import { useBoard } from "./hooks";
 import { ConnectionBadge } from "@/features/realtime/ConnectionBadge";
 import { PresenceBar } from "@/features/realtime/PresenceBar";
 import { useBoardRealtime } from "@/features/realtime/useBoardRealtime";
+import { ActivityPanel } from "@/features/activity/ActivityPanel";
+import { Button } from "@/ui/Button";
 
 export function BoardPage() {
     const { workspaceId = "", boardId = "" } = useParams<{
@@ -18,6 +20,8 @@ export function BoardPage() {
     }>();
     const [searchParams, setSearchParams] = useSearchParams();
     const openCardId = searchParams.get("card"); // URL state: which card is open
+
+    const [activityOpen, setActivityOpen] = useState(false);
 
     const boardQuery = useBoard(boardId);
     const data = boardQuery.data;
@@ -104,6 +108,9 @@ export function BoardPage() {
                     </span>
                 )}
                 <div className="ml-auto flex items-center gap-3">
+                    <Button size="sm" variant="secondary" onClick={() => setActivityOpen(true)}>
+                        Activity
+                    </Button>
                     <PresenceBar userIds={presence} workspaceId={workspaceId} />
                     <ConnectionBadge />
                 </div>
@@ -114,6 +121,13 @@ export function BoardPage() {
                 canWrite={canWrite}
                 labelsById={labelsById}
                 onOpenCard={openCardById}
+            />
+
+            <ActivityPanel
+                boardId={boardId}
+                workspaceId={workspaceId}
+                open={activityOpen}
+                onClose={() => setActivityOpen(false)}
             />
 
             {openCard && (

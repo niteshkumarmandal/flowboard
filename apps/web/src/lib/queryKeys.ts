@@ -6,6 +6,11 @@ export const queryKeys = {
     boards: (workspaceId: string) => ["workspaces", workspaceId, "boards"] as const,
 
     board: (boardId: string) => ["boards", boardId] as const,
+    comments: (cardId: string) => ["cards", cardId, "comments"] as const,
+    activity: (boardId: string) => ["boards", boardId, "activity"] as const,
+    notifications: ["notifications"] as const,
+    notificationList: ["notifications", "list"] as const,
+    unreadCount: ["notifications", "unread-count"] as const,
 };
 
 // Keys for MUTATIONS. Used to count writes in flight and to find the pending ones.

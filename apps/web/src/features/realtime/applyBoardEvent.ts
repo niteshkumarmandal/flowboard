@@ -18,6 +18,10 @@ export function applyBoardEvent(board: BoardDetail, event: BoardEvent): BoardDet
         // These two are handled by the hook (navigate away / refetch), not by patching.
         case "board.deleted":
         case "board.resync":
+        case "comment.created":
+        case "comment.updated":
+        case "comment.deleted":
+        case "activity.created":
             return board;
 
         case "list.created":

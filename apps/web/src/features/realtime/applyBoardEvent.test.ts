@@ -76,4 +76,12 @@ describe("applyBoardEvent", () => {
         applyBoardEvent(board, { type: "list.deleted", listId: IDS.todo });
         expect(board).toEqual(snapshot);
     });
+
+    it("leaves the board alone for comment and activity events (other caches handle those)", () => {
+        const board = makeBoard();
+        expect(applyBoardEvent(board, { type: "activity.created" })).toBe(board);
+        expect(
+            applyBoardEvent(board, { type: "comment.deleted", commentId: uuid(60), cardId: IDS.a }),
+        ).toBe(board);
+    });
 });

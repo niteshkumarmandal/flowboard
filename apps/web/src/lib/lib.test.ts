@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readableTextColor } from "./color";
 import { isoToLocalInput, isOverdue, localInputToIso } from "./dates";
+import { timeAgo } from "./dates";
 
 describe("dates", () => {
     it("round-trips a due date through the datetime-local format", () => {
@@ -30,5 +31,15 @@ describe("readableTextColor", () => {
 
     it("falls back to black for invalid input", () => {
         expect(readableTextColor("not-a-colour")).toBe("#000000");
+    });
+});
+
+describe("timeAgo", () => {
+    const now = new Date("2026-06-01T12:00:00Z");
+    it("speaks in human units", () => {
+        expect(timeAgo("2026-06-01T11:59:50Z", now, "en")).toBe("just now");
+        expect(timeAgo("2026-06-01T11:55:00Z", now, "en")).toMatch(/5 minutes ago/);
+        expect(timeAgo("2026-06-01T09:00:00Z", now, "en")).toMatch(/3 hours ago/);
+        expect(timeAgo("2026-05-30T12:00:00Z", now, "en")).toMatch(/2 days ago/);
     });
 });

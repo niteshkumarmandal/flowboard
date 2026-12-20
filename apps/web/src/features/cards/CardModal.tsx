@@ -8,6 +8,7 @@ import { CardAssignees } from "./CardAssignees";
 import { CardDetailsForm } from "./CardDetailsForm";
 import { CardLabels } from "./CardLabels";
 import { useDeleteCard } from "./hooks";
+import { CommentsSection } from "@/features/comments/CommentsSection";
 
 interface CardModalProps {
     card: CardSummary; // the LIVE card from the cache (it may change under us)
@@ -89,6 +90,13 @@ export function CardModal({ card, board, workspaceId, canWrite, onClose }: CardM
                     members={members.data ?? []}
                     isLoading={members.isPending}
                     boardId={boardId}
+                    canWrite={canWrite}
+                />
+
+                <CommentsSection
+                    cardId={card.id}
+                    workspaceId={workspaceId}
+                    role={board.role}
                     canWrite={canWrite}
                 />
 

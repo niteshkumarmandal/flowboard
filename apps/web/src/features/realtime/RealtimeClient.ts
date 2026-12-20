@@ -1,5 +1,6 @@
 import { ServerMessageSchema, type BoardEnvelope, type ClientMessage } from "@flowboard/shared";
 import { isApiError } from "@/lib/http";
+import type { NotificationSummary } from "@flowboard/shared";
 
 export type ConnectionStatus = "idle" | "connecting" | "open" | "reconnecting" | "closed";
 
@@ -46,6 +47,8 @@ export class RealtimeClient {
     private pongTimer: ReturnType<typeof setTimeout> | null = null;
     private readonly subscriptions = new Map<string, BoardSubscription>();
     private readonly statusListeners = new Set<() => void>();
+    private readonly notificationListeners = new Set<(notification: NotificationSummary) => void>();
+    private readonly notificationResyncListeners = new Set<() => void>();
 
     constructor(private readonly options: RealtimeClientOptions) {}
 
@@ -56,6 +59,22 @@ export class RealtimeClient {
         this.statusListeners.add(listener);
         return () => {
             this.statusListeners.delete(listener);
+        };
+    };
+
+    // A live notification arrived.
+    onNotification = (listener: (notification: NotificationSummary) => void): (() => void) => {
+        this.notificationListeners.add(listener);
+        return () => {
+            this.notificationListeners.delete(listener);
+        };
+    };
+
+    // "You may have missed notifications: refetch."
+    onNotificationsResync = (listener: () => void): (() => void) => {
+        this.notificationResyncListeners.add(listener);
+        return () => {
+            this.notificationResyncListeners.delete(listener);
         };
     };
 
@@ -301,6 +320,18 @@ export class RealtimeClient {
                 return;
 
             case "unsubscribed":
+                return;
+
+            case "notification":
+                for (const listener of this.notificationListeners) {
+                    listener(message.notification);
+                }
+                return;
+
+            case "notifications.resync":
+                for (const listener of this.notificationResyncListeners) {
+                    listener();
+                }
                 return;
         }
     }

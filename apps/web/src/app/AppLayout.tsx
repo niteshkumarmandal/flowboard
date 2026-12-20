@@ -7,6 +7,8 @@ import { WorkspaceSwitcher } from "@/features/workspaces/WorkspaceSwitcher";
 import { Button } from "@/ui/Button";
 import { ErrorState } from "@/ui/ErrorState";
 import { Skeleton } from "@/ui/Skeleton";
+import { NotificationBell } from "@/features/notifications/NotificationBell";
+import { useNotificationRealtime } from "@/features/notifications/useNotificationRealtime";
 
 function PageSkeleton() {
     return (
@@ -21,6 +23,7 @@ export function AppLayout() {
     const { logout } = useAuth();
     const me = useMe();
     const location = useLocation();
+    useNotificationRealtime();
 
     return (
         <div className="flex min-h-screen flex-col">
@@ -30,6 +33,7 @@ export function AppLayout() {
                 </Link>
                 <WorkspaceSwitcher />
                 <div className="ml-auto flex items-center gap-3">
+                    <NotificationBell />
                     <span className="hidden text-sm text-slate-600 sm:inline">
                         {me.data?.email}
                     </span>

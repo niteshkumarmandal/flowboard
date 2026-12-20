@@ -24,3 +24,17 @@ export function formatDueDate(iso: string): string {
 export function isOverdue(iso: string, now: Date = new Date()): boolean {
     return new Date(iso).getTime() < now.getTime();
 }
+
+// "just now", "5 minutes ago", "yesterday", or a date for old things.
+// `locale` and `now` are parameters so tests are deterministic.
+export function timeAgo(iso: string, now: Date = new Date(), locale?: string): string {
+    const seconds = Math.round((new Date(iso).getTime() - now.getTime()) / 1000); // negative = in the past
+    const abs = Math.abs(seconds);
+    const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+
+    if (abs < 45) return "just now";
+    if (abs < 3600) return rtf.format(Math.round(seconds / 60), "minute");
+    if (abs < 86_400) return rtf.format(Math.round(seconds / 3600), "hour");
+    if (abs < 30 * 86_400) return rtf.format(Math.round(seconds / 86_400), "day");
+    return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(iso));
+}

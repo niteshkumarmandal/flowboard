@@ -48,6 +48,22 @@ export function useBoardRealtime(boardId: string): { presence: string[] } {
                 return;
             }
 
+            // Comments and the activity feed have their own caches: just refetch them.
+            if (event.type === "comment.created" || event.type === "comment.updated") {
+                void queryClient.invalidateQueries({
+                    queryKey: queryKeys.comments(event.comment.cardId),
+                });
+                return;
+            }
+            if (event.type === "comment.deleted") {
+                void queryClient.invalidateQueries({ queryKey: queryKeys.comments(event.cardId) });
+                return;
+            }
+            if (event.type === "activity.created") {
+                void queryClient.invalidateQueries({ queryKey: queryKeys.activity(boardId) });
+                return;
+            }
+
             // Everything else: patch the cached board (a no-op if the board is not cached).
             queryClient.setQueryData<BoardDetail>(boardKey, (old) =>
                 old ? applyBoardEvent(old, event) : old,
